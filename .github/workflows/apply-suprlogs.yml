@@ -1,0 +1,32 @@
+name: Apply Suprlogs localization
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/apply-suprlogs.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply Indonesian localization patch
+        run: |
+          if [ ! -f .github/suprlogs.patch.part1 ]; then
+            echo "Patch already applied."
+            exit 0
+          fi
+          cat .github/suprlogs.patch.part1 .github/suprlogs.patch.part2 .github/suprlogs.patch.part3 .github/suprlogs.patch.part4 .github/suprlogs.patch.part5 .github/suprlogs.patch.part6 .github/suprlogs.patch.part7 .github/suprlogs.patch.part8 > /tmp/suprlogs.patch
+          git config user.name "suprlearning"
+          git config user.email "159114145+suprlearning@users.noreply.github.com"
+          git apply /tmp/suprlogs.patch
+          rm .github/suprlogs.patch.part1 .github/suprlogs.patch.part2 .github/suprlogs.patch.part3 .github/suprlogs.patch.part4 .github/suprlogs.patch.part5 .github/suprlogs.patch.part6 .github/suprlogs.patch.part7 .github/suprlogs.patch.part8 .github/workflows/apply-suprlogs.yml
+          git add -A
+          git commit -m "Add Indonesian localization as Suprlogs fork" -m "Fork/lokalisasi Bahasa Indonesia dari Multi-Agent Account Manager karya ldjx7 (Apache-2.0)."
+          git push
