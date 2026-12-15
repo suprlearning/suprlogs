@@ -19,10 +19,10 @@ fi
 
 cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib --features tauri/custom-protocol
 
-LIB_SRC="$ROOT_DIR/src-tauri/target/aarch64-apple-ios/release/libmulti_agent_account_manager_lib.a"
+LIB_SRC="$ROOT_DIR/src-tauri/target/aarch64-apple-ios/release/libsuprlogs_lib.a"
 LIB_DST_DIR="$ROOT_DIR/src-tauri/gen/apple/Externals/arm64/release"
 if [ ! -f "$LIB_SRC" ]; then
-  echo "未找到编译后的 iOS 静态库: $LIB_SRC" >&2
+  echo "Pustaka statis iOS hasil build tidak ditemukan: $LIB_SRC" >&2
   exit 1
 fi
 mkdir -p "$LIB_DST_DIR"
@@ -65,11 +65,11 @@ for sdk_dep in ("CoreFoundation.framework", "SystemConfiguration.framework", "li
         if anchor in text:
             text = text.replace(anchor, f"{anchor}      {dep_line}\n", 1)
 
-text = text.replace("      PRODUCT_NAME: 叠号\n", "      PRODUCT_NAME: AccountManager\n")
+text = text.replace("      PRODUCT_NAME: Suprlogs\n", "      PRODUCT_NAME: Suprlogs\n")
 if "        CFBundleDisplayName:" not in text:
     text = text.replace(
         "        LSRequiresIPhoneOS: true\n",
-        "        CFBundleDisplayName: 叠号\n        LSRequiresIPhoneOS: true\n",
+        "        CFBundleDisplayName: Suprlogs\n        LSRequiresIPhoneOS: true\n",
         1,
     )
 for key in ("LSSupportsOpeningDocumentsInPlace", "UIFileSharingEnabled"):
@@ -79,19 +79,19 @@ for key in ("LSSupportsOpeningDocumentsInPlace", "UIFileSharingEnabled"):
 if "        NSLocalNetworkUsageDescription:" not in text:
     text = text.replace(
         "        LSRequiresIPhoneOS: true\n",
-        "        LSRequiresIPhoneOS: true\n        NSLocalNetworkUsageDescription: 用于局域网多端加密同步账号与登录态\n",
+        "        LSRequiresIPhoneOS: true\n        NSLocalNetworkUsageDescription: Untuk sinkronisasi akun dan sesi masuk terenkripsi melalui jaringan lokal\n",
         1,
     )
 if "        NSCameraUsageDescription:" not in text:
     text = text.replace(
-        "        NSLocalNetworkUsageDescription: 用于局域网多端加密同步账号与登录态\n",
-        "        NSLocalNetworkUsageDescription: 用于局域网多端加密同步账号与登录态\n        NSCameraUsageDescription: 用于扫描局域网同步二维码，快速导入账号与登录态\n",
+        "        NSLocalNetworkUsageDescription: Untuk sinkronisasi akun dan sesi masuk terenkripsi melalui jaringan lokal\n",
+        "        NSLocalNetworkUsageDescription: Untuk sinkronisasi akun dan sesi masuk terenkripsi melalui jaringan lokal\n        NSCameraUsageDescription: Untuk memindai kode QR sinkronisasi jaringan lokal dan mengimpor akun serta sesi masuk\n",
         1,
     )
 if "        NSMicrophoneUsageDescription:" not in text:
     text = text.replace(
-        "        NSCameraUsageDescription: 用于扫描局域网同步二维码，快速导入账号与登录态\n",
-        "        NSCameraUsageDescription: 用于扫描局域网同步二维码，快速导入账号与登录态\n        NSMicrophoneUsageDescription: 用于在 AI 助手页面中进行实时语音对话\n",
+        "        NSCameraUsageDescription: Untuk memindai kode QR sinkronisasi jaringan lokal dan mengimpor akun serta sesi masuk\n",
+        "        NSCameraUsageDescription: Untuk memindai kode QR sinkronisasi jaringan lokal dan mengimpor akun serta sesi masuk\n        NSMicrophoneUsageDescription: Untuk percakapan suara langsung di halaman asisten AI\n",
         1,
     )
 if "        NSAppTransportSecurity:" not in text:
@@ -142,14 +142,14 @@ BUILD_DIR="$OUT_DIR/Build"
 SYM_DIR="$OUT_DIR/Sym"
 OBJ_DIR="$OUT_DIR/Obj"
 PAYLOAD_DIR="$OUT_DIR/Payload"
-IPA_PATH="$OUT_DIR/account-manager-ios-unsigned.ipa"
+IPA_PATH="$OUT_DIR/suprlogs-ios-unsigned.ipa"
 
 rm -rf "$BUILD_DIR" "$PAYLOAD_DIR" "$IPA_PATH"
 mkdir -p "$BUILD_DIR" "$SYM_DIR" "$OBJ_DIR"
 
 SKIP_TAURI_XCODE_SCRIPT=1 xcodebuild \
-  -project "$ROOT_DIR/src-tauri/gen/apple/multi-agent-account-manager.xcodeproj" \
-  -target "multi-agent-account-manager_iOS" \
+  -project "$ROOT_DIR/src-tauri/gen/apple/multi-agent-suprlogs.xcodeproj" \
+  -target "multi-agent-suprlogs_iOS" \
   -configuration release \
   -sdk iphoneos \
   CONFIGURATION_BUILD_DIR="$BUILD_DIR" \
@@ -166,7 +166,7 @@ SKIP_TAURI_XCODE_SCRIPT=1 xcodebuild \
 
 APP_PATH="$(find "$BUILD_DIR" -maxdepth 1 -name '*.app' -print -quit)"
 if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
-  echo "未找到构建产物 .app" >&2
+  echo "Artefak build .app tidak ditemukan" >&2
   exit 1
 fi
 
@@ -177,11 +177,11 @@ cp -f "$ICON_SRC_DIR/AppIcon-76x76@2x.png" "$APP_PATH/AppIcon76x76@2x~ipad.png"
 cp -f "$ICON_SRC_DIR/AppIcon-83.5x83.5@2x.png" "$APP_PATH/AppIcon83.5x83.5@2x~ipad.png"
 
 if [ ! -f "$APP_PATH/Assets.car" ] && [ ! -f "$APP_PATH/AppIcon60x60@2x.png" ]; then
-  echo "构建产物缺少 AppIcon（未生成 Assets.car 且无兜底 PNG）" >&2
+  echo "Artefak build tidak memiliki AppIcon (Assets.car tidak dibuat dan tidak ada PNG cadangan)" >&2
   exit 1
 fi
 if ! plutil -p "$APP_PATH/Info.plist" | grep -q "CFBundleIcons"; then
-  echo "构建产物 Info.plist 缺少 CFBundleIcons" >&2
+  echo "Info.plist artefak build tidak memiliki CFBundleIcons" >&2
   exit 1
 fi
 
@@ -192,7 +192,7 @@ rm -rf "$PAYLOAD_DIR/$APP_BASENAME/_CodeSignature"
 
 (
   cd "$OUT_DIR"
-  zip -qry "account-manager-ios-unsigned.ipa" "Payload"
+  zip -qry "suprlogs-ios-unsigned.ipa" "Payload"
 )
 rm -rf "$PAYLOAD_DIR"
 

@@ -6,12 +6,20 @@ use tauri::AppHandle;
 use tauri::Emitter;
 use url::Url;
 
-const LATEST_MANIFEST_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/releases/latest/download/latest.json";
-const GITHUB_LATEST_API_URL: &str =
-  "https://api.github.com/repos/ldjx7/multi-agent-account-manager/releases/latest";
-const RELEASES_PAGE_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/releases";
+// Suprlogs intentionally has no upstream update source. Configure these at
+// build time only after the Suprlogs repository and release pipeline exist.
+const LATEST_MANIFEST_URL: &str = match option_env!("SUPRLOGS_UPDATE_MANIFEST_URL") {
+  Some(v) => v,
+  None => "",
+};
+const GITHUB_LATEST_API_URL: &str = match option_env!("SUPRLOGS_UPDATE_API_URL") {
+  Some(v) => v,
+  None => "",
+};
+const RELEASES_PAGE_URL: &str = match option_env!("SUPRLOGS_RELEASES_PAGE_URL") {
+  Some(v) => v,
+  None => "",
+};
 
 static UPDATE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
@@ -216,11 +224,11 @@ fn default_filename_for_platform(version: &str, url: &str) -> String {
   }
   let ver = clean_version(version);
   match crate::platform::current_platform_name() {
-    "macos" => format!("account-manager-{ver}-macos.app.tar.gz"),
-    "windows" => format!("account-manager-{ver}-windows-setup.exe"),
-    "android" => format!("account-manager-{ver}-android.apk"),
-    "ios" => "account-manager-ios-unsigned.ipa".to_string(),
-    _ => format!("account-manager-{ver}.bin"),
+    "macos" => format!("suprlogs-{ver}-macos.app.tar.gz"),
+    "windows" => format!("suprlogs-{ver}-windows-setup.exe"),
+    "android" => format!("suprlogs-{ver}-android.apk"),
+    "ios" => "suprlogs-ios-unsigned.ipa".to_string(),
+    _ => format!("suprlogs-{ver}.bin"),
   }
 }
 
@@ -328,11 +336,27 @@ async fn fetch_text_with_status(
 pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, String> {
   let current_version = app.package_info().version.to_string();
   let platform_key = crate::platform::current_platform_name();
-  let user_agent = format!("multi-agent-account-manager/{current_version}");
+  let user_agent = format!("suprlogs/{current_version}");
 
-  if let Ok((200..=299, body)) =
-    fetch_text_with_status(app, LATEST_MANIFEST_URL, &user_agent, Some("application/json")).await
-  {
+  if LATEST_MANIFEST_URL.trim().is_empty() && GITHUB_LATEST_API_URL.trim().is_empty() {
+    return Ok(UpdateCheckResult {
+      current_version: current_version.clone(),
+      latest_version: current_version,
+      has_update: false,
+      release_notes: "更新源尚未配置。Suprlogs 不会从上游仓库自动更新。".to_string(),
+      pub_date: None,
+      download_url: None,
+      sha256: None,
+      filename: None,
+      size: None,
+      release_page_url: RELEASES_PAGE_URL.to_string(),
+    });
+  }
+
+  if !LATEST_MANIFEST_URL.trim().is_empty() {
+    if let Ok((200..=299, body)) =
+      fetch_text_with_status(app, LATEST_MANIFEST_URL, &user_agent, Some("application/json")).await
+    {
     if let Ok(manifest) = serde_json::from_str::<LatestManifest>(&body) {
       let latest_version = clean_version(&manifest.version).to_string();
       let asset = manifest.platforms.get(platform_key);
@@ -355,7 +379,23 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
           .release_page_url
           .unwrap_or_else(|| RELEASES_PAGE_URL.to_string()),
       });
+      }
     }
+  }
+
+  if GITHUB_LATEST_API_URL.trim().is_empty() {
+    return Ok(UpdateCheckResult {
+      current_version: current_version.clone(),
+      latest_version: current_version,
+      has_update: false,
+      release_notes: "更新源尚未配置。Suprlogs 不会从上游仓库自动更新。".to_string(),
+      pub_date: None,
+      download_url: None,
+      sha256: None,
+      filename: None,
+      size: None,
+      release_page_url: RELEASES_PAGE_URL.to_string(),
+    });
   }
 
   let (status, body) = fetch_text_with_status(
@@ -828,10 +868,13 @@ pub async fn download_and_install_update(
   app: &AppHandle,
   req: InstallUpdateRequest,
 ) -> Result<InstallUpdateOutcome, String> {
+  if LATEST_MANIFEST_URL.trim().is_empty() && GITHUB_LATEST_API_URL.trim().is_empty() {
+    return Err("更新源尚未配置。Suprlogs 不会从上游仓库自动更新。".to_string());
+  }
   let validated_url = validate_download_url(&req.download_url)?;
   let _guard = UpdateLockGuard::try_acquire()?;
   let current_version = app.package_info().version.to_string();
-  let user_agent = format!("multi-agent-account-manager/{current_version}");
+  let user_agent = format!("suprlogs/{current_version}");
   let fallback_name = default_filename_for_platform(&req.version, validated_url.as_str());
   let filename = sanitize_filename(req.filename.as_deref(), &fallback_name);
 
@@ -933,11 +976,12 @@ pub async fn open_external_url(app: &AppHandle, raw_url: &str) -> Result<(), Str
   }
 }
 
-const COMMUNITY_QR_JSON_URL: &str =
-  "https://raw.githubusercontent.com/ldjx7/multi-agent-account-manager/main/community.json";
-const COMMUNITY_DISCUSSIONS_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/discussions";
-const COMMUNITY_TELEGRAM_URL: &str = "https://t.me/+MvesIGdQFGxiODk9";
+const COMMUNITY_QR_JSON_URL: &str = match option_env!("SUPRLOGS_COMMUNITY_CONFIG_URL") {
+  Some(v) => v,
+  None => "",
+};
+const UPSTREAM_REPOSITORY_URL: &str = "https://github.com/ldjx7/multi-agent-account-manager";
+const COMMUNITY_TELEGRAM_URL: &str = "";
 const MAX_QR_IMAGE_BYTES: usize = 2 * 1024 * 1024;
 static COMMUNITY_QR_CACHE: tokio::sync::OnceCell<
   tokio::sync::Mutex<Option<(std::time::Instant, CommunityQrInfo)>>,
@@ -974,14 +1018,14 @@ struct RemoteCommunityConfig {
 
 fn fallback_community_qr() -> CommunityQrInfo {
   CommunityQrInfo {
-    title: "加入「叠号」AI交流群".to_string(),
-    subtitle: "问题反馈 · 许愿新 AI 平台适配 · 交流多账号玩法".to_string(),
+    title: "关于 Suprlogs".to_string(),
+    subtitle: "Suprlogs 是 Multi-Agent Account Manager 的印度尼西亚语本地化分支，原作者为 ldjx7。".to_string(),
     qr_data_url: None,
     wechat_qr_data_url: None,
-    wechat_id: "1134249277".to_string(),
+    wechat_id: "".to_string(),
     telegram_url: COMMUNITY_TELEGRAM_URL.to_string(),
-    group_tip: "可扫码加入 QQ 群（群号 1134249277）或微信群，也可直接加入 Telegram 群组。".to_string(),
-    github_url: COMMUNITY_DISCUSSIONS_URL.to_string(),
+    group_tip: "Suprlogs 与原作者及任何 AI 平台均无隶属、赞助或背书关系。".to_string(),
+    github_url: UPSTREAM_REPOSITORY_URL.to_string(),
     updated_at: None,
     source: "fallback".to_string(),
   }
@@ -1044,17 +1088,20 @@ async fn fetch_qr_image_data_url(
 }
 
 async fn load_remote_community_qr() -> Result<CommunityQrInfo, String> {
-  let config_url = std::env::var("MAAM_COMMUNITY_QR_URL")
+  let config_url = std::env::var("SUPRLOGS_COMMUNITY_CONFIG_URL")
     .ok()
     .map(|v| v.trim().to_string())
     .filter(|v| !v.is_empty())
     .unwrap_or_else(|| COMMUNITY_QR_JSON_URL.to_string());
+  if config_url.trim().is_empty() {
+    return Ok(fallback_community_qr());
+  }
   let parsed = Url::parse(&config_url).map_err(|_| "无效的交流群配置地址".to_string())?;
   if parsed.scheme() != "https" {
     return Err("仅支持 HTTPS 远程配置".to_string());
   }
 
-  let client = build_http_client(&format!("multi-agent-account-manager/{}", env!("CARGO_PKG_VERSION")), 5)?;
+  let client = build_http_client(&format!("suprlogs/{}", env!("CARGO_PKG_VERSION")), 5)?;
   let resp = client
     .get(parsed)
     .send()

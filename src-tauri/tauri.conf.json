@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "叠号",
+  "productName": "Suprlogs",
   "version": "0.8.0",
-  "identifier": "com.ldjx.accountmanager",
+  "identifier": "id.supr.suprlogs",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -17,8 +17,11 @@
   },
   "bundle": {
     "active": true,
-    "shortDescription": "AI 助手账号切换器",
-    "targets": ["dmg", "nsis"],
+    "shortDescription": "Pengelola akun dan agen AI",
+    "targets": [
+      "dmg",
+      "nsis"
+    ],
     "macOS": {
       "minimumSystemVersion": "14.0"
     },
@@ -41,6 +44,7 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "longDescription": "Suprlogs adalah fork dan lokalisasi Bahasa Indonesia dari Multi-Agent Account Manager karya ldjx7."
   }
 }

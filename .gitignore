@@ -30,3 +30,11 @@ sync-server/data
 src-tauri/src/extensions_local/
 src-tauri/capabilities/extensions-local.json
 src/extensions/local/
+# Local build/release artifacts and private backups
+*.apk
+*.aab
+*.dmg
+*.msi
+*.exe
+*.maam
+*.log

@@ -1824,8 +1824,8 @@ extension AccountWebViewController: WKDownloadDelegate {
           showDownloadMessage(
             title: AccountSessionLanguage.text("下载完成", "Download complete"),
             message: AccountSessionLanguage.text(
-              "已保存到「文件」→「叠号」→ Downloads：\(name)",
-              "Saved in Files → 叠号 → Downloads: \(name)"
+              "已保存到「文件」→「Suprlogs」→ Downloads：\(name)",
+              "Saved in Files → Suprlogs → Downloads: \(name)"
             )
           )
           return

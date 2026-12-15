@@ -243,11 +243,11 @@ fn parse_error_message(body: &str, fallback: String) -> String {
 
 pub fn default_device_name() -> String {
   match crate::platform::current_platform_name() {
-    "macos" => "Diehao macOS".to_string(),
-    "windows" => "Diehao Windows".to_string(),
-    "android" => "Diehao Android".to_string(),
-    "ios" => "Diehao iOS".to_string(),
-    _ => "Diehao Desktop".to_string(),
+    "macos" => "Suprlogs macOS".to_string(),
+    "windows" => "Suprlogs Windows".to_string(),
+    "android" => "Suprlogs Android".to_string(),
+    "ios" => "Suprlogs iOS".to_string(),
+    _ => "Suprlogs Desktop".to_string(),
   }
 }
 
@@ -1012,7 +1012,7 @@ mod tests {
     let variants = vec![
       SyncEventPayload::RemoteHostPresence {
         device_id: "dev-mac-1".to_string(),
-        device_name: "Diehao macOS".to_string(),
+        device_name: "Suprlogs macOS".to_string(),
         platform: "macos".to_string(),
         remote_control_enabled: true,
         hosted_agent_ids: vec!["agent-1".to_string()],

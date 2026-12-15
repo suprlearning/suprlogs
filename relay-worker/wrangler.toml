@@ -1,10 +1,9 @@
-name = "maam-sync-relay"
+name = "suprlogs-sync-relay"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
 
-routes = [
-  { pattern = "sync.ldjx7.qzz.io", custom_domain = true }
-]
+# Suprlogs fork: no custom domain is configured by default.
+# Add your own route only after deploying to an account/domain you control.
 
 [[durable_objects.bindings]]
 name = "RELAY_DROPS"

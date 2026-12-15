@@ -1,12 +1,13 @@
 [package]
-name = "multi-agent-account-manager"
+name = "suprlogs"
 version = "0.8.0"
 edition = "2021"
 rust-version = "1.85"
-homepage = "https://diehao.ldjx7.qzz.io"
+description = "Suprlogs — fork dan lokalisasi Bahasa Indonesia dari Multi-Agent Account Manager karya ldjx7"
+license = "Apache-2.0"
 
 [lib]
-name = "multi_agent_account_manager_lib"
+name = "suprlogs_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

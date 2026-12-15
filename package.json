@@ -1,8 +1,7 @@
 {
-  "name": "multi-agent-account-manager",
+  "name": "suprlogs",
   "private": true,
   "version": "0.8.0",
-  "homepage": "https://diehao.ldjx7.qzz.io",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,5 +17,7 @@
     "@tauri-apps/cli": "2.12.5",
     "typescript": "^5.7.3",
     "vite": "^6.2.0"
-  }
+  },
+  "description": "Suprlogs — fork dan lokalisasi Bahasa Indonesia dari Multi-Agent Account Manager karya ldjx7",
+  "license": "Apache-2.0"
 }

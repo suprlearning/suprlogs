@@ -12,21 +12,18 @@ const PANEL_LANG_KEY = "diehao_panel_lang";
 const KEEPALIVE_ALARM = "diehao-bridge-keepalive";
 const DNR_RULE_IDS = [101, 102, 103];
 
-let currentLang = (chrome.i18n?.getUILanguage?.() || navigator.language || "")
-  .toLowerCase()
-  .startsWith("zh")
-  ? "zh"
-  : "en";
+const uiLanguage = (chrome.i18n?.getUILanguage?.() || navigator.language || "").toLowerCase();
+let currentLang = uiLanguage.startsWith("zh") ? "zh" : uiLanguage.startsWith("en") ? "en" : "id";
 
-function trBg(zh, en) {
-  return currentLang === "en" ? en : zh;
+function trBg(zh, en, id = en) {
+  return currentLang === "id" ? id : currentLang === "en" ? en : zh;
 }
 
 void chrome.storage.local
   .get(PANEL_LANG_KEY)
   .then((res) => {
     const l = res?.[PANEL_LANG_KEY];
-    if (l === "zh" || l === "en") {
+    if (l === "id" || l === "zh" || l === "en") {
       currentLang = l;
     }
   })
@@ -35,7 +32,7 @@ void chrome.storage.local
 chrome.storage?.onChanged?.addListener((changes, areaName) => {
   if (areaName !== "local") return;
   const nextLang = changes?.[PANEL_LANG_KEY]?.newValue;
-  if (nextLang === "zh" || nextLang === "en") {
+  if (nextLang === "id" || nextLang === "zh" || nextLang === "en") {
     currentLang = nextLang;
   }
 });
@@ -63,20 +60,20 @@ const pendingNoteRpc = new Map();
 function callNoteRpc(payload, timeoutMs = 12000) {
   if (connectionStatus !== "connected") {
     return Promise.reject(
-      new Error(trBg("尚未连接到本地叠号桌面端", "Not connected to Diehao Desktop"))
+      new Error(trBg("尚未连接到本地 Suprlogs 桌面端", "Not connected to Suprlogs Desktop", "Belum terhubung ke Suprlogs Desktop lokal"))
     );
   }
   const requestId = `note_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingNoteRpc.delete(requestId);
-      reject(new Error(trBg("请求叠号笔记本超时", "Notebook request timed out")));
+      reject(new Error(trBg("请求 Suprlogs 笔记本超时", "Notebook request timed out", "Permintaan catatan Suprlogs melewati batas waktu")));
     }, timeoutMs);
     pendingNoteRpc.set(requestId, { resolve, reject, timer });
     if (!sendWs({ ...payload, requestId })) {
       clearTimeout(timer);
       pendingNoteRpc.delete(requestId);
-      reject(new Error(trBg("WebSocket 未连接", "WebSocket not connected")));
+      reject(new Error(trBg("WebSocket 未连接", "WebSocket not connected", "WebSocket belum terhubung")));
     }
   });
 }
@@ -442,7 +439,7 @@ async function connectWs(force = false) {
     for (const entry of pendingNoteRpc.values()) {
       clearTimeout(entry.timer);
       entry.reject(
-        new Error(trBg("与叠号桌面端的连接已断开", "Disconnected from Diehao Desktop"))
+        new Error(trBg("与 Suprlogs 桌面端的连接已断开", "Disconnected from Suprlogs Desktop", "Koneksi ke Suprlogs Desktop terputus"))
       );
     }
     pendingNoteRpc.clear();
@@ -459,7 +456,7 @@ async function connectWs(force = false) {
         pendingUserPrompt: null,
         error:
           ev?.reason ||
-          trBg("与叠号桌面端的连接已断开", "Disconnected from Diehao Desktop"),
+          trBg("与 Suprlogs 桌面端的连接已断开", "Disconnected from Suprlogs Desktop", "Koneksi ke Suprlogs Desktop terputus"),
       };
     }
     void cleanupAutomationSession();
@@ -472,7 +469,7 @@ async function connectWs(force = false) {
   socket.addEventListener("error", () => {
     if (ws !== socket) return;
     if (connectionStatus === "connecting") {
-      lastError = trBg("无法连接到本地叠号桌面端", "Unable to connect to Diehao Desktop");
+      lastError = trBg("无法连接到本地 Suprlogs 桌面端", "Unable to connect to Suprlogs Desktop", "Tidak dapat terhubung ke Suprlogs Desktop lokal");
     }
   });
 }
@@ -603,8 +600,8 @@ function currentOverlayLabel(actionDetail) {
   const who = acc ? acc.alias : "AI";
   const engineTag = activeEngine === "cdp" ? "CDP" : "DOM";
   return actionDetail
-    ? trBg(`叠号 (${engineTag}) · ${who}：${actionDetail}`, `Diehao (${engineTag}) · ${who}: ${actionDetail}`)
-    : trBg(`叠号 (${engineTag}) · ${who} 正在操控页面…`, `Diehao (${engineTag}) · ${who} controlling page…`);
+    ? trBg(`Suprlogs (${engineTag}) · ${who}：${actionDetail}`, `Suprlogs (${engineTag}) · ${who}: ${actionDetail}`, `Suprlogs (${engineTag}) · ${who}: ${actionDetail}`)
+    : trBg(`Suprlogs (${engineTag}) · ${who} 正在操控页面…`, `Suprlogs (${engineTag}) · ${who} controlling page…`, `Suprlogs (${engineTag}) · ${who} sedang mengendalikan halaman…`);
 }
 
 chrome.webNavigation?.onCommitted?.addListener((details) => {
@@ -1272,7 +1269,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (connectionStatus !== "connected") {
       sendResponse({
         ok: false,
-        error: trBg("尚未连接到本地叠号桌面端", "Not connected to Diehao Desktop"),
+        error: trBg("尚未连接到本地 Suprlogs 桌面端", "Not connected to Suprlogs Desktop", "Belum terhubung ke Suprlogs Desktop lokal"),
       });
       return false;
     }

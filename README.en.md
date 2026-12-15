@@ -1,3 +1,5 @@
+> **Suprlogs fork note:** This is the archived upstream English README for attribution/reference. Community, sponsor, website, download, and relay links below belong to the original creator (ldjx7), not Suprlogs. Use the main Indonesian `README.md` for Suprlogs.
+
 # Multi-Agent Account Manager (Diehao)
 
 [简体中文](README.md) | **English**
