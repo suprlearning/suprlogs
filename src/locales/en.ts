@@ -1523,6 +1523,7 @@ export const english = {
   "若共享上下文或前序成员发言存在矛盾、假设漏洞或遗漏，请先指出修正，再给出补充判断。": "If the shared context or earlier members' replies contain contradictions, flawed assumptions, or omissions, point them out and correct them first, then add your judgment.",
   "请喝咖啡": "Buy me a coffee",
   "Suprlogs 对 diMUSEin 用户免费。如果它帮到了你，想请喝杯咖啡支持继续更新，欢迎扫这个 QRIS，金额随意。🙏": "Suprlogs is free for diMUSEin users. If it helped you and you would like to buy me a coffee to support future updates, scan this QRIS code — any amount is welcome. 🙏",
+  "请输入上面的准确金额，末尾数字是您的专属代码。": "Enter the exact amount above; the last digits are your unique code.",
   "已捐赠": "I have donated",
   "以后再说": "Later",
   "生成捐赠 QRIS": "Create donation QRIS",

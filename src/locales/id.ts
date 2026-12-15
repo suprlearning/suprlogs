@@ -1523,6 +1523,7 @@ export const indonesian = {
   "若共享上下文或前序成员发言存在矛盾、假设漏洞或遗漏，请先指出修正，再给出补充判断。": "Jika konteks bersama atau jawaban anggota sebelumnya mengandung kontradiksi, celah asumsi, atau hal yang terlewat, tunjukkan dan koreksi dulu, baru berikan penilaian tambahan.",
   "请喝咖啡": "Traktir kopi",
   "Suprlogs 对 diMUSEin 用户免费。如果它帮到了你，想请喝杯咖啡支持继续更新，欢迎扫这个 QRIS，金额随意。🙏": "Suprlogs gratis untuk user diMUSEin. Kalau terbantu dan mau traktir kopi buat semangat update, silakan scan QRIS ini, bebas berapa aja. 🙏",
+  "请输入上面的准确金额，末尾数字是您的专属代码。": "Masukkan nominal persis seperti di atas, angka terakhir adalah kode unik kamu.",
   "已捐赠": "Sudah donasi",
   "以后再说": "Nanti saja",
   "生成捐赠 QRIS": "Buat QRIS donasi",

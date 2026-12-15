@@ -475,7 +475,7 @@ type ModalMode =
       error?: string;
     }
   | { kind: "update" }
-  | { kind: "donation"; source: "auto" | "about" }
+  | { kind: "donation"; source: "auto" | "about" | "header" }
   | { kind: "community"; loading: boolean; data: CommunityQrInfo | null; error?: string }
   | { kind: "cue-auth"; providerId?: ProviderId; uuid: string }
   | {
@@ -3500,6 +3500,7 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
         ${remoteCount > 0 ? `<span class="wx-stage-route-pill">💻 ${remoteCount}</span>` : ""}
       </div>
       <div class="glass-topbar-right">
+        <button class="lg-topbar-chip donate-header-btn" type="button" title="${tHtml("请喝咖啡")}">☕ ${tHtml("请喝咖啡")}</button>
         <button id="glass-cmd-palette-btn" class="glass-cmd-pill" title="${tHtml("打开快速命令与搜索")}" type="button">
           <span>${tHtml("命令")}</span>
           <span class="glass-cmd-kbd">${kbdText}</span>
@@ -6008,12 +6009,27 @@ function formatRupiah(amount: number): string {
   return "Rp" + amount.toLocaleString("id-ID");
 }
 
+let staticDonationFinalAmount = 0;
+let staticDonationRef = "";
+
 function showDonationStaticFallback(message: string): void {
   const area = document.querySelector<HTMLElement>("#donation-dynamic");
   if (!area) return;
+  // Static QRIS has no verification, so only here may the user mark
+  // themselves as donated. The dynamic QRIS flow verifies via callback.
+  const doneButton = document.querySelector<HTMLButtonElement>("#donation-done-btn");
+  if (doneButton) doneButton.hidden = false;
+  const input = document.querySelector<HTMLInputElement>("#donation-amount-input");
+  const base = Math.max(1000, Math.floor(Number(input?.value || "10000")) || 10000);
+  const code = Math.floor(Math.random() * 999) + 1;
+  staticDonationFinalAmount = base + code;
+  staticDonationRef = "SUPRLOGS-STATIS-" + Math.random().toString(36).slice(2, 8).toUpperCase();
   area.innerHTML = `
     <div class="donation-status-text">${escapeHtml(message)}</div>
     <img class="donation-qris-img" src="/qris-donasi.png" alt="QRIS" />
+    <div class="donation-status-text">${escapeHtml(formatRupiah(base))} + kode unik ${code} = <strong>${escapeHtml(formatRupiah(staticDonationFinalAmount))}</strong></div>
+    <div class="donation-status-text">${tHtml("请输入上面的准确金额，末尾数字是您的专属代码。")}</div>
+    <div class="donation-status-text">${escapeHtml(staticDonationRef)}</div>
   `;
 }
 
@@ -6036,11 +6052,14 @@ async function createDynamicDonation(amount: number): Promise<void> {
       qris_data: string;
       merchant_name: string;
       amount: number;
+      base_amount?: number;
+      unique_code?: number;
       expires_at: string;
     };
     area.innerHTML = `
       <canvas id="donation-qr-canvas" class="donation-qr-canvas" width="260" height="260"></canvas>
       <div class="donation-status-text">${escapeHtml(data.merchant_name || "")} · ${escapeHtml(formatRupiah(data.amount))}</div>
+      ${data.unique_code ? `<div class="donation-status-text">${escapeHtml(formatRupiah(data.base_amount || data.amount))} + kode unik ${data.unique_code}</div>` : ""}
       <div class="donation-status-text" id="donation-countdown"></div>
       <div class="donation-status-text">${tHtml("扫码后请稍等，付款成功后此窗口会自动确认。")}</div>
     `;
@@ -6489,7 +6508,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <div id="donation-dynamic"></div>
           <div class="modal-footer">
             <button id="donation-later-btn" class="btn" type="button">${tHtml("以后再说")}</button>
-            <button id="donation-done-btn" class="btn primary" type="button">${tHtml("已捐赠")}</button>
+            <button id="donation-done-btn" class="btn primary" type="button" hidden>${tHtml("已捐赠")}</button>
           </div>
         </div>
       </div>
@@ -9942,6 +9961,7 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
       <div class="mobile-im-title">${tHtml("Suprlogs")}</div>
       <div class="mobile-im-header-actions">
         <button id="mobile-chat-sort-toggle-btn" class="ghost-icon-btn mobile-sort-btn ${desktopChatSortMode === "recent" ? "active" : ""}" data-chat-sort-toggle="1" type="button" title="${desktopChatSortMode === "recent" ? tHtml("当前：新消息置前（点击切回固定顺序）") : tHtml("当前：固定顺序，可拖动排序（点击切为新消息置前）")}" aria-label="${tHtml("消息列表排序")}">${ICON_SORT}<span>${desktopChatSortMode === "recent" ? tHtml("最近") : tHtml("固定")}</span></button>
+        <button class="ghost-icon-btn donate-header-btn" type="button" title="${tHtml("请喝咖啡")}" aria-label="${tHtml("请喝咖啡")}">☕</button>
         <button id="mobile-quick-menu-btn" class="ghost-icon-btn mobile-plus-btn" type="button" title="${tHtml("快捷菜单")}" aria-label="${tHtml("快捷菜单")}">${ICON_PLUS}</button>
       </div>
       ${renderMobileQuickMenu(state)}
@@ -10151,6 +10171,7 @@ function renderMobileContactsTab(state: ManagerSnapshot): string {
     <div class="mobile-im-header wx-mob-header">
       <div class="mobile-im-title">${tHtml("联系人")}</div>
       <div class="mobile-im-header-actions">
+        <button class="ghost-icon-btn donate-header-btn" type="button" title="${tHtml("请喝咖啡")}" aria-label="${tHtml("请喝咖啡")}">☕</button>
         <button id="mobile-quick-menu-btn" class="ghost-icon-btn mobile-plus-btn" type="button" title="${tHtml("快捷菜单")}" aria-label="${tHtml("快捷菜单")}">${ICON_PLUS}</button>
       </div>
       ${renderMobileQuickMenu(state)}
@@ -10180,6 +10201,9 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
   return `
     <div class="mobile-im-header wx-mob-header">
       <div class="mobile-im-title">${tHtml("我")}</div>
+      <div class="mobile-im-header-actions">
+        <button class="ghost-icon-btn donate-header-btn" type="button" title="${tHtml("请喝咖啡")}" aria-label="${tHtml("请喝咖啡")}">☕</button>
+      </div>
     </div>
     <div class="mobile-im-scroll">
       <div class="me-scroll-content">
@@ -14636,6 +14660,14 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     await setModal({ kind: "donation", source: "about" });
   });
 
+  // Tombol donasi permanen di pojok kanan atas: siapa pun bisa donasi
+  // kapan pun, sudah donasi atau belum. Pop-up tetap aturan sendiri.
+  document.querySelectorAll<HTMLButtonElement>(".donate-header-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await setModal({ kind: "donation", source: "header" });
+    });
+  });
+
   document.querySelectorAll<HTMLButtonElement>("[data-donation-amount]").forEach((chip) => {
     chip.addEventListener("click", () => {
       const input = document.querySelector<HTMLInputElement>("#donation-amount-input");
@@ -14654,6 +14686,16 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   });
 
   document.querySelector("#donation-done-btn")?.addEventListener("click", async () => {
+    // Static-QRIS donations cannot be verified automatically, so the
+    // user confirms manually via WhatsApp to the owner.
+    const nominal = staticDonationFinalAmount
+      ? ` sebesar ${formatRupiah(staticDonationFinalAmount)} (sudah termasuk kode unik)`
+      : "";
+    const referensi = staticDonationRef ? ` Kode referensi: ${staticDonationRef}.` : "";
+    const text = encodeURIComponent(
+      `Halo, saya sudah donasi Suprlogs via QRIS statis${nominal}.${referensi} Mohon konfirmasi, terima kasih.`,
+    );
+    window.open(`https://wa.me/6285774407090?text=${text}`, "_blank", "noopener,noreferrer");
     stopDonationTimers();
     const donationState = loadDonationState();
     donationState.donated = true;
