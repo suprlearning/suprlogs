@@ -1,0 +1,1073 @@
++      has_update: false,
++      release_notes: "更新源尚未配置。Suprlogs 不会从上游仓库自动更新。".to_string(),
++      pub_date: None,
++      download_url: None,
++      sha256: None,
++      filename: None,
++      size: None,
++      release_page_url: RELEASES_PAGE_URL.to_string(),
++    });
++  }
++
++  if !LATEST_MANIFEST_URL.trim().is_empty() {
++    if let Ok((200..=299, body)) =
++      fetch_text_with_status(app, LATEST_MANIFEST_URL, &user_agent, Some("application/json")).await
++    {
+     if let Ok(manifest) = serde_json::from_str::<LatestManifest>(&body) {
+       let latest_version = clean_version(&manifest.version).to_string();
+       let asset = manifest.platforms.get(platform_key);
+@@ -355,9 +379,25 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
+           .release_page_url
+           .unwrap_or_else(|| RELEASES_PAGE_URL.to_string()),
+       });
++      }
+     }
+   }
+ 
++  if GITHUB_LATEST_API_URL.trim().is_empty() {
++    return Ok(UpdateCheckResult {
++      current_version: current_version.clone(),
++      latest_version: current_version,
++      has_update: false,
++      release_notes: "更新源尚未配置。Suprlogs 不会从上游仓库自动更新。".to_string(),
++      pub_date: None,
++      download_url: None,
++      sha256: None,
++      filename: None,
++      size: None,
++      release_page_url: RELEASES_PAGE_URL.to_string(),
++    });
++  }
++
+   let (status, body) = fetch_text_with_status(
+     app,
+     GITHUB_LATEST_API_URL,
+@@ -828,10 +868,13 @@ pub async fn download_and_install_update(
+   app: &AppHandle,
+   req: InstallUpdateRequest,
+ ) -> Result<InstallUpdateOutcome, String> {
++  if LATEST_MANIFEST_URL.trim().is_empty() && GITHUB_LATEST_API_URL.trim().is_empty() {
++    return Err("更新源尚未配置。Suprlogs 不会从上游仓库自动更新。".to_string());
++  }
+   let validated_url = validate_download_url(&req.download_url)?;
+   let _guard = UpdateLockGuard::try_acquire()?;
+   let current_version = app.package_info().version.to_string();
+-  let user_agent = format!("multi-agent-account-manager/{current_version}");
++  let user_agent = format!("suprlogs/{current_version}");
+   let fallback_name = default_filename_for_platform(&req.version, validated_url.as_str());
+   let filename = sanitize_filename(req.filename.as_deref(), &fallback_name);
+ 
+@@ -933,11 +976,12 @@ pub async fn open_external_url(app: &AppHandle, raw_url: &str) -> Result<(), Str
+   }
+ }
+ 
+-const COMMUNITY_QR_JSON_URL: &str =
+-  "https://raw.githubusercontent.com/ldjx7/multi-agent-account-manager/main/community.json";
+-const COMMUNITY_DISCUSSIONS_URL: &str =
+-  "https://github.com/ldjx7/multi-agent-account-manager/discussions";
+-const COMMUNITY_TELEGRAM_URL: &str = "https://t.me/+MvesIGdQFGxiODk9";
++const COMMUNITY_QR_JSON_URL: &str = match option_env!("SUPRLOGS_COMMUNITY_CONFIG_URL") {
++  Some(v) => v,
++  None => "",
++};
++const UPSTREAM_REPOSITORY_URL: &str = "https://github.com/ldjx7/multi-agent-account-manager";
++const COMMUNITY_TELEGRAM_URL: &str = "";
+ const MAX_QR_IMAGE_BYTES: usize = 2 * 1024 * 1024;
+ static COMMUNITY_QR_CACHE: tokio::sync::OnceCell<
+   tokio::sync::Mutex<Option<(std::time::Instant, CommunityQrInfo)>>,
+@@ -974,14 +1018,14 @@ struct RemoteCommunityConfig {
+ 
+ fn fallback_community_qr() -> CommunityQrInfo {
+   CommunityQrInfo {
+-    title: "加入「叠号」AI交流群".to_string(),
+-    subtitle: "问题反馈 · 许愿新 AI 平台适配 · 交流多账号玩法".to_string(),
++    title: "关于 Suprlogs".to_string(),
++    subtitle: "Suprlogs 是 Multi-Agent Account Manager 的印度尼西亚语本地化分支，原作者为 ldjx7。".to_string(),
+     qr_data_url: None,
+     wechat_qr_data_url: None,
+-    wechat_id: "1134249277".to_string(),
++    wechat_id: "".to_string(),
+     telegram_url: COMMUNITY_TELEGRAM_URL.to_string(),
+-    group_tip: "可扫码加入 QQ 群（群号 1134249277）或微信群，也可直接加入 Telegram 群组。".to_string(),
+-    github_url: COMMUNITY_DISCUSSIONS_URL.to_string(),
++    group_tip: "Suprlogs 与原作者及任何 AI 平台均无隶属、赞助或背书关系。".to_string(),
++    github_url: UPSTREAM_REPOSITORY_URL.to_string(),
+     updated_at: None,
+     source: "fallback".to_string(),
+   }
+@@ -1044,17 +1088,20 @@ async fn fetch_qr_image_data_url(
+ }
+ 
+ async fn load_remote_community_qr() -> Result<CommunityQrInfo, String> {
+-  let config_url = std::env::var("MAAM_COMMUNITY_QR_URL")
++  let config_url = std::env::var("SUPRLOGS_COMMUNITY_CONFIG_URL")
+     .ok()
+     .map(|v| v.trim().to_string())
+     .filter(|v| !v.is_empty())
+     .unwrap_or_else(|| COMMUNITY_QR_JSON_URL.to_string());
++  if config_url.trim().is_empty() {
++    return Ok(fallback_community_qr());
++  }
+   let parsed = Url::parse(&config_url).map_err(|_| "无效的交流群配置地址".to_string())?;
+   if parsed.scheme() != "https" {
+     return Err("仅支持 HTTPS 远程配置".to_string());
+   }
+ 
+-  let client = build_http_client(&format!("multi-agent-account-manager/{}", env!("CARGO_PKG_VERSION")), 5)?;
++  let client = build_http_client(&format!("suprlogs/{}", env!("CARGO_PKG_VERSION")), 5)?;
+   let resp = client
+     .get(parsed)
+     .send()
+diff --git a/src-tauri/tauri.conf.json b/src-tauri/tauri.conf.json
+index 5e3af1dcd7ba27534043caa7cbcc79ca99619941..da549aa90f96ef74562afe776f0e79a6ceb6df76 100644
+--- a/src-tauri/tauri.conf.json
++++ b/src-tauri/tauri.conf.json
+@@ -1,8 +1,8 @@
+ {
+   "$schema": "https://schema.tauri.app/config/2",
+-  "productName": "叠号",
++  "productName": "Suprlogs",
+   "version": "0.8.0",
+-  "identifier": "com.ldjx.accountmanager",
++  "identifier": "id.supr.suprlogs",
+   "build": {
+     "beforeDevCommand": "npm run dev",
+     "devUrl": "http://localhost:1420",
+@@ -17,8 +17,11 @@
+   },
+   "bundle": {
+     "active": true,
+-    "shortDescription": "AI 助手账号切换器",
+-    "targets": ["dmg", "nsis"],
++    "shortDescription": "Pengelola akun dan agen AI",
++    "targets": [
++      "dmg",
++      "nsis"
++    ],
+     "macOS": {
+       "minimumSystemVersion": "14.0"
+     },
+@@ -41,6 +44,7 @@
+       "icons/128x128@2x.png",
+       "icons/icon.icns",
+       "icons/icon.ico"
+-    ]
++    ],
++    "longDescription": "Suprlogs adalah fork dan lokalisasi Bahasa Indonesia dari Multi-Agent Account Manager karya ldjx7."
+   }
+ }
+diff --git a/src/i18n.ts b/src/i18n.ts
+index f4cbac48648276040e3efbc5574b2095242d3651..569f9fb6707db066a51a7c7026c88edf7aa2db72 100644
+--- a/src/i18n.ts
++++ b/src/i18n.ts
+@@ -1,22 +1,36 @@
+ import { english } from "./locales/en";
++import { backendExactId, indonesian } from "./locales/id";
+ 
+-export type AppLanguage = "zh-CN" | "en";
++export type AppLanguage = "id" | "zh-CN" | "en";
+ 
+ const LANGUAGE_STORAGE_KEY = "maam_language";
+-const translations: Readonly<Record<string, string>> = english;
++const translationsByLanguage: Record<"id" | "en", Readonly<Record<string, string>>> = {
++  id: indonesian,
++  en: english,
++};
+ 
+ function loadLanguage(): AppLanguage {
+   try {
+     const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+-    if (saved === "zh-CN" || saved === "en") return saved;
++    if (saved === "id" || saved === "zh-CN" || saved === "en") return saved;
+   } catch {
+   }
+-  return /^zh(?:-|$)/i.test(navigator.language) ? "zh-CN" : "en";
++  const browserLanguage = navigator.language.toLowerCase();
++  if (browserLanguage.startsWith("zh")) return "zh-CN";
++  if (browserLanguage.startsWith("en")) return "en";
++  // Suprlogs is the Indonesian fork: new users default to Indonesian.
++  return "id";
++}
++
++function titleFor(next: AppLanguage): string {
++  if (next === "id") return "Suprlogs · Pengelola Akun AI";
++  if (next === "en") return "Suprlogs · AI Account Manager";
++  return "Suprlogs";
+ }
+ 
+ let language = loadLanguage();
+ document.documentElement.lang = language;
+-document.title = language === "en" ? "叠号 · AI Account Manager" : "叠号";
++document.title = titleFor(language);
+ 
+ export function getLanguage(): AppLanguage {
+   return language;
+@@ -25,7 +39,7 @@ export function getLanguage(): AppLanguage {
+ export function setLanguage(next: AppLanguage): void {
+   language = next;
+   document.documentElement.lang = next;
+-  document.title = next === "en" ? "叠号 · AI Account Manager" : "叠号";
++  document.title = titleFor(next);
+   try {
+     localStorage.setItem(LANGUAGE_STORAGE_KEY, next);
+   } catch {
+@@ -50,19 +64,27 @@ function interpolate(message: string, values: MessageValue[]): string {
+   );
+ }
+ 
++function activeTranslations(): Readonly<Record<string, string>> | undefined {
++  return language === "zh-CN" ? undefined : translationsByLanguage[language];
++}
++
+ export function t(source: string, ...values: MessageValue[]): string {
+-  const message = language === "en" && Object.hasOwn(translations, source) ? translations[source] : source;
++  const translations = activeTranslations();
++  const message = translations && Object.hasOwn(translations, source) ? translations[source] : source;
+   return interpolate(message, values);
+ }
+ 
+ export function tHtml(source: string, ...values: MessageValue[]): string {
+-  const message = language === "en" && Object.hasOwn(translations, source) ? escapeHtml(translations[source]) : source;
++  const translations = activeTranslations();
++  const message = translations && Object.hasOwn(translations, source) ? escapeHtml(translations[source]) : source;
+   return interpolate(message, values);
+ }
+ 
+ const CJK_RE = /[\u4e00-\u9fff]/;
+ 
+ const BACKEND_EXACT_EN: Readonly<Record<string, string>> = {
++  "WebDAV 目标目录无访问权限（HTTP 403），如使用坚果云请指定子目录（例如 /dav/suprlogs/）": "No access to the WebDAV target folder (HTTP 403). For Jianguoyun, specify a subfolder such as /dav/suprlogs/.",
++  "更新源尚未配置。Suprlogs 不会从上游仓库自动更新。": "The update source is not configured yet. Suprlogs will not update automatically from the upstream repository.",
+   "每日上限": "Daily limit",
+   "每月上限": "Monthly limit",
+   "周限额": "Weekly limit",
+@@ -492,18 +514,138 @@ const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[])
+   [/^已将\s*(\d+)\s*个账号切回网页端模式$/, (_, n) => `Switched ${n} accounts back to web view mode`],
+ ];
+ 
++const BACKEND_PATTERN_RULES_ID: ReadonlyArray<readonly [RegExp, (...args: string[]) => string]> = [
++  [/^(.+?)\s*·\s*每日$/, (_, p) => `${tBackend(p)} · Harian`],
++  [/^(.+?)\s*·\s*每月$/, (_, p) => `${tBackend(p)} · Bulanan`],
++  [/^(?:已使用|已用)\s*(\d+(?:\.\d+)?)%$/, (_, pct) => `Terpakai ${pct}%`],
++  [/^已用\s*(.+?)\s*\/\s*(.+)$/, (_, u, total) => `Terpakai ${u} / ${total}`],
++  [/^(\d+(?:\.\d+)?)%（剩余\s*(.+?)）$/, (_, pct, rem) => `${pct}% (sisa ${rem})`],
++  [/^剩余\s*(\d+(?:\.\d+)?)%$/, (_, pct) => `Sisa ${pct}%`],
++  [/^剩余(?:额度)?\s*(.+)$/, (_, rem) => `Sisa ${rem}`],
++  [/^余\s*(.+?)\s*积分$/, (_, rem) => `Sisa ${rem} kredit`],
++  [/^余\s*(.+)$/, (_, rem) => `Sisa ${rem}`],
++  [/^(.+?)\s*积分$/, (_, n) => `${n} kredit`],
++  [/^Credits 余额\s*(.+)$/, (_, bal) => `Saldo Credits: ${bal}`],
++  [/^当前\s*(.+?)\s*\/\s*(.+)$/, (_, cur, max) => `${cur} / ${max}`],
++  [/^今天\s*(.+?)\s*重置$/, (_, tm) => `Direset hari ini ${tm}`],
++  [/^明天\s*(.+?)\s*重置$/, (_, tm) => `Direset besok ${tm}`],
++  [/^(?:将在\s*)?(\d{4})年(\d{1,2})月(\d{1,2})日(?:\s*([0-9:]+))?\s*重置$/, (_, y, m, d, tm) => (tm ? `Direset ${y}-${m}-${d} ${tm}` : `Direset ${y}-${m}-${d}`)],
++  [/^(?:将在\s*)?(\d{1,2})月(\d{1,2})日(?:\s*([0-9:]+))?\s*重置$/, (_, m, d, tm) => (tm ? `Direset ${m}/${d} ${tm}` : `Direset ${m}/${d}`)],
++  [/^(?:每周限额将在|周限额重置时间[:：]?|将在)\s*(.+?)\s*重置$/, (_, val) => `Direset ${val}`],
++  [/^(?:每周限额将在|周限额重置时间[:：]?|将在)\s*(.+)$/, (_, val) => `Direset ${val}`],
++  [/^约\s*(\d+)\s*天后重置$/, (_, d) => `Direset dalam ~${d} hari`],
++  [/^约\s*(\d+)\s*小时\s*(\d+)\s*分\s*后重置$/, (_, h, m) => `Direset dalam ~${h} jam ${m} menit`],
++  [/^约\s*(\d+)\s*小时后重置$/, (_, h) => `Direset dalam ~${h} jam`],
++  [/^约\s*(\d+)\s*分钟后重置$/, (_, m) => `Direset dalam ~${m} menit`],
++  [/^(.+?)\s*重置$/, (_, tm) => `Direset ${tm}`],
++  [/^周期[:：]\s*(.+)$/, (_, period) => `Periode: ${period}`],
++  [/^有效期至\s*(.+)$/, (_, d) => `Berlaku hingga ${d}`],
++  [/^(.+?)额度$/, (_, name) => `Kuota ${tBackend(name)}`],
++  [/^已开启自动同步（每\s*(\d+)\s*分钟\s*\/\s*登录变更即时触发）$/, (_, mins) => `Sinkronisasi otomatis aktif (setiap ${mins} menit / langsung terpicu saat status login berubah)`],
++  [/^已开启自动同步（每\s*(\d+)\s*分钟）$/, (_, mins) => `Sinkronisasi otomatis aktif (setiap ${mins} menit)`],
++  [/^(启动|恢复)检查：本地已是最新$/, (_, phase) => `Pemeriksaan saat ${phase === "启动" ? "mulai" : "dilanjutkan"}: lokal sudah yang terbaru`],
++  [
++    /^(启动|恢复)已自动合并（新增\s*(\d+)\s*\/\s*更新\s*(\d+)\s*账号(?:\s*\/\s*同步\s*(\d+)\s*登录态)?）$/,
++    (_, phase, a, u, c) =>
++      `${phase === "启动" ? "Saat mulai" : "Saat dilanjutkan"} tergabung otomatis (akun baru ${a} / akun diperbarui ${u}${c ? ` / status login tersinkron ${c}` : ""})`,
++  ],
++  [/^已注册并登录自建账号\s+(.+)$/, (_, u) => `Sudah terdaftar dan masuk ke akun self-hosted ${u}`],
++  [/^已登录自建账号\s+(.+)$/, (_, u) => `Sudah masuk ke akun self-hosted ${u}`],
++  [/^已同步\s*(\d+)\s*条最新消息与变更$/, (_, n) => `Tersinkron ${n} pesan dan perubahan terbaru`],
++  [/^自建同步连接成功，云端已有快照（版本\s*#(\d+)）$/, (_, rev) => `Sinkronisasi self-hosted terhubung; snapshot cloud sudah ada (versi #${rev})`],
++  [/^Muse VM 状态异常 \(([^)]+)\)，回退 WebView$/, (_, s) => `Status VM Muse tidak normal (${s}); kembali ke WebView`],
++  [/^(启动|恢复)自动拉取跳过：(.*)$/, (_, phase, reason) => `Penarikan otomatis saat ${phase === "启动" ? "mulai" : "dilanjutkan"} dilewati: ${tBackend(reason)}`],
++  [/^(启动|恢复)自动合并失败：(.*)$/, (_, phase, reason) => `Penggabungan otomatis saat ${phase === "启动" ? "mulai" : "dilanjutkan"} gagal: ${tBackend(reason)}`],
++  [
++    /^同步完成：新增\s*(\d+)\s*个账号，更新\s*(\d+)\s*个账号，写入\s*(\d+)\s*个账号登录态(?:，合并\s*(\d+)\s*个代理池)?(?:，代理池启动失败（(.*?)）)?(?:，(\d+)\s*个账号登录态写入失败（(.*)）)?$/,
++    (_, a, u, c, pools, proxyErr, failCnt, failErr) =>
++      `Sinkronisasi selesai: akun baru ${a}, akun diperbarui ${u}, status login akun ditulis ${c}${pools ? `, pool proxy digabung ${pools}` : ""}${proxyErr ? `, pool proxy gagal dimulai (${tBackend(proxyErr)})` : ""}${failCnt ? `, ${failCnt} akun gagal ditulis status loginnya (${tBackend(failErr || "")})` : ""}`,
++  ],
++  [/^自动(上传|加密|解密|同步打包)失败：(.*)$/, (_, kind, reason) => {
++    const map: Record<string, string> = { "上传": "Unggah otomatis", "加密": "Enkripsi otomatis", "解密": "Dekripsi otomatis", "同步打包": "Pengemasan sinkronisasi otomatis" };
++    return `${map[kind] ?? "Sinkronisasi otomatis"} gagal: ${tBackend(reason)}`;
++  }],
++  [/^已同步 Cue Agent\/角色列表（共\s*(\d+)\s*个）$/, (_, count) => `Daftar Agent/peran Cue tersinkron (total ${count})`],
++  [/^已为「(.+?)」开启原生轻量单聊，已释放网页视图$/, (_, alias) => `Obrolan tunggal ringan native untuk “${alias}” diaktifkan, tampilan web telah dilepas`],
++  [/^已将「(.+?)」切换回网页端模式$/, (_, alias) => `“${alias}” dialihkan kembali ke mode tampilan web`],
++  [/^已为「(.+?)」刷新代理会话 IP$/, (_, alias) => `IP sesi proxy untuk “${alias}” telah disegarkan`],
++  [/^已切换 Cue 角色：(.+)$/, (_, name) => `Peran Cue dialihkan: ${name}`],
++  [/^已切换到话题：(.+)$/, (_, title) => `Beralih ke topik: ${title}`],
++  [/^已归档并开启新的\s*(.+?)\s*对话$/, (_, name) => `Diarsipkan dan memulai percakapan ${tBackend(name)} baru`],
++  [/^已添加自定义隔离站点「(.+?)」$/, (_, name) => `Situs isolasi kustom “${name}” ditambahkan`],
++  [/^已删除自定义站点「(.+?)」$/, (_, name) => `Situs kustom “${name}” dihapus`],
++  [/^已导出对话记录至下载目录：(.+)$/, (_, file) => `Catatan percakapan diekspor ke folder Unduhan: ${file}`],
++  [/^已导出抓包诊断（(\d+)\s*条请求\/帧，(\d+)\s*条脚本线索）：(.+)$/, (_, r, s, p) => `Diagnostik tangkapan paket diekspor (${r} permintaan/frame, ${s} petunjuk skrip): ${p}`],
++  [/^Cloudflare 槽位 \[(.+?)\] 连接成功，已检测到云端备份$/, (_, slot) => `Slot Cloudflare [${slot}] terhubung; cadangan cloud ditemukan`],
++  [/^Cloudflare 槽位 \[(.+?)\] 可用（尚无数据，上传后将自动绑定此口令）$/, (_, slot) => `Slot Cloudflare [${slot}] dapat digunakan (belum ada data; setelah mengunggah, token ini akan terikat otomatis)`],
++  [/^GitHub Gist 连接成功，已检测到文件\s*(.+)$/, (_, file) => `GitHub Gist terhubung; berkas ${file} ditemukan`],
++  [/^GitHub Gist 连接成功（尚未包含\s*(.+?)，上传后将写入）$/, (_, file) => `GitHub Gist terhubung (belum berisi ${file}; akan ditulis setelah mengunggah)`],
++  [/^GitHub Token 验证通过（(.+?)），首次上传将自动创建私有 Gist$/, (_, login) => `Token GitHub terverifikasi (${login}); unggahan pertama akan membuat Gist pribadi secara otomatis`],
++  [/^(打开独立会话页面失败|连接云同步服务失败|页面加载失败|OpenAI 授权失败|拉起系统浏览器完成 Google 授权失败|拉起系统浏览器失败|Hark 授权失败|写入 Cookie 失败|读取账号 Cookie 失败|访问 Windows WebView2 失败|提交账号记录写盘失败|下载更新包失败|网络请求失败|拉取交流群配置失败|加密上传失败|上传到 Cloudflare 槽位失败|上传到 GitHub Gist 失败|上传到 HTTP 端点失败|从 GitHub Gist 拉取失败|从 Cloudflare 槽位拉取失败|从 HTTP 端点拉取失败|构造 WS 请求失败|连接实时同步通道失败|创建媒体缓存目录失败|写入下载媒体失败|序列化增量事件失败|编码增量事件失败|编码加密附件失败|Muse lease-vm 失败|无法创建临时下载目录|代理配置未就绪)[:：]?\s*(.*)$/, (_, prefix, rest) => {
++    const labelMap: Record<string, string> = {
++      "打开独立会话页面失败": "Gagal membuka halaman sesi mandiri",
++      "连接云同步服务失败": "Gagal menghubungkan layanan sinkronisasi cloud",
++      "页面加载失败": "Gagal memuat halaman",
++      "OpenAI 授权失败": "Otorisasi OpenAI gagal",
++      "拉起系统浏览器完成 Google 授权失败": "Gagal membuka browser sistem untuk menyelesaikan otorisasi Google",
++      "拉起系统浏览器失败": "Gagal membuka browser sistem",
++      "Hark 授权失败": "Otorisasi Hark gagal",
++      "写入 Cookie 失败": "Gagal menulis Cookie",
++      "读取账号 Cookie 失败": "Gagal membaca Cookie akun",
++      "访问 Windows WebView2 失败": "Gagal mengakses Windows WebView2",
++      "提交账号记录写盘失败": "Gagal menulis catatan akun ke disk",
++      "下载更新包失败": "Gagal mengunduh paket pembaruan",
++      "网络请求失败": "Permintaan jaringan gagal",
++      "拉取交流群配置失败": "Gagal menarik konfigurasi grup komunitas",
++      "加密上传失败": "Unggah terenkripsi gagal",
++      "上传到 Cloudflare 槽位失败": "Gagal mengunggah ke slot Cloudflare",
++      "上传到 GitHub Gist 失败": "Gagal mengunggah ke GitHub Gist",
++      "上传到 HTTP 端点失败": "Gagal mengunggah ke endpoint HTTP",
++      "从 GitHub Gist 拉取失败": "Gagal menarik dari GitHub Gist",
++      "从 Cloudflare 槽位拉取失败": "Gagal menarik dari slot Cloudflare",
++      "从 HTTP 端点拉取失败": "Gagal menarik dari endpoint HTTP",
++      "构造 WS 请求失败": "Gagal menyusun permintaan WS",
++      "连接实时同步通道失败": "Gagal menghubungkan saluran sinkronisasi real-time",
++      "创建媒体缓存目录失败": "Gagal membuat folder cache media",
++      "写入下载媒体失败": "Gagal menulis media unduhan",
++      "序列化增量事件失败": "Gagal menserialisasi event inkremental",
++      "编码增量事件失败": "Gagal mengenkode event inkremental",
++      "编码加密附件失败": "Gagal mengenkode lampiran terenkripsi",
++      "Muse lease-vm 失败": "Muse lease-vm gagal",
++      "无法创建临时下载目录": "Tidak dapat membuat folder unduhan sementara",
++      "代理配置未就绪": "Konfigurasi proxy belum siap",
++    };
++    const head = labelMap[prefix] ?? "Operasi gagal";
++    return rest ? `${head}: ${tBackend(rest)}` : head;
++  }],
++  [/^(?:ChatGPT|Cue) 登录已失效 \(HTTP (\d+)\)$/, (_, code) => `Login sudah tidak berlaku (HTTP ${code})`],
++  [/^小豆(?:会话|登录态)已失效\s*\(([^)]+)\)$/, (_, code) => `Sesi Xiaodou sudah tidak berlaku (${code})`],
++  [/^(.+?)（HTTP\s*(\d+)）$/, (_, msg, code) => `${tBackend(msg)} (HTTP ${code})`],
++  [/^(.+?)\s*\(HTTP\s*(\d+)\)$/, (_, msg, code) => `${tBackend(msg)} (HTTP ${code})`],
++  [/^解析上传附件「(.+?)」失败[:：]\s*(.*)$/, (_, name, err) => `Gagal mengurai lampiran unggahan “${name}”: ${tBackend(err)}`],
++  [/^缓存上传附件「(.+?)」失败[:：]\s*(.*)$/, (_, name, err) => `Gagal menyimpan lampiran unggahan “${name}” ke cache: ${tBackend(err)}`],
++  [/^读取缓存媒体失败[:：]\s*(.*)$/, (_, err) => `Gagal membaca media cache: ${tBackend(err)}`],
++  [/^保存文件失败[:：]\s*(.*)$/, (_, err) => `Gagal menyimpan berkas: ${tBackend(err)}`],
++  [/^指挥派单\s*·\s*R(\d+)$/, (_, r) => `Penugasan Komando · R${r}`],
++  [/^已将\s*(\d+)\s*个账号切换为原生轻量模式$/, (_, n) => `${n} akun dialihkan ke mode ringan native`],
++  [/^已将\s*(\d+)\s*个账号切回网页端模式$/, (_, n) => `${n} akun dialihkan kembali ke mode tampilan web`],
++];
++
+ export function tBackend(source: string): string {
+-  if (language !== "en" || !source || !CJK_RE.test(source)) {
++  if (language === "zh-CN" || !source || !CJK_RE.test(source)) {
+     return source;
+   }
+   const trimmed = source.trim();
+-  if (Object.hasOwn(translations, trimmed)) {
++  const translations = activeTranslations();
++  if (translations && Object.hasOwn(translations, trimmed)) {
+     return translations[trimmed];
+   }
+-  if (Object.hasOwn(BACKEND_EXACT_EN, trimmed)) {
+-    return BACKEND_EXACT_EN[trimmed];
++  const exact = language === "id" ? backendExactId : BACKEND_EXACT_EN;
++  if (Object.hasOwn(exact, trimmed)) {
++    return exact[trimmed];
+   }
+-  for (const [re, formatter] of BACKEND_PATTERN_RULES) {
++  const rules = language === "id" ? BACKEND_PATTERN_RULES_ID : BACKEND_PATTERN_RULES;
++  for (const [re, formatter] of rules) {
+     const match = trimmed.match(re);
+     if (match) {
+       return formatter(...match);
+diff --git a/src/locales/en.ts b/src/locales/en.ts
+index 3ccb31e9e1e47b82dfd5eb4f34438b02f6c32a68..72fac29a5bb00cac6c61cdf3bd8c885de8d0f039 100644
+--- a/src/locales/en.ts
++++ b/src/locales/en.ts
+@@ -37,7 +37,7 @@ export const english = {
+   "新版": "New",
+   "更新": "Update",
+   "托盘常驻与全局快捷键设置": "System tray and global shortcut settings",
+-  "叠号 · AI 助手多账号工作台": "叠号 · AI Account Manager",
++  "Suprlogs · AI 助手多账号工作台": "Suprlogs · AI Account Manager",
+   "主导航": "Main navigation",
+   "消息与对话": "Messages and conversations",
+   "消息": "Messages",
+@@ -264,7 +264,7 @@ export const english = {
+   "QQ交流群二维码": "QQ community QR code",
+   "微信交流群": "WeChat community",
+   "微信交流群二维码": "WeChat community QR code",
+-  "加入「叠号」AI交流群": "Join the 叠号 AI community",
++  "加入「Suprlogs」AI交流群": "Join the Suprlogs AI community",
+   "问题反馈 · 许愿新 AI 平台适配 · 交流多账号玩法": "Report issues, request AI integrations, or share tips on managing multiple accounts.",
+   "可扫码加入 QQ 群（群号 1134249277）或微信群，也可直接加入 Telegram 群组。": "Scan a code to join QQ (group 1134249277) or WeChat, or join the Telegram group directly.",
+   "更新时间：{0}": "Updated: {0}",
+@@ -329,7 +329,7 @@ export const english = {
+   "最近同步：{0}{1}": "Last sync: {0}{1}",
+   "WebDAV 服务器配置": "WebDAV server settings",
+   "支持坚果云、Nextcloud、AList / OpenList、NAS 等标准 WebDAV（公网需使用 HTTPS，局域网可用 HTTP）。连接或同步成功后会自动记住地址与凭据。": "Supports standard WebDAV services, including Nutstore, Nextcloud, AList, OpenList, and NAS devices. Use HTTPS on the internet or HTTP on your local network. A successful connection saves your server and credentials.",
+-  "WebDAV 地址（如 https://dav.jianguoyun.com/dav/diehao/）": "WebDAV URL (e.g. https://dav.jianguoyun.com/dav/diehao/)",
++  "WebDAV 地址（如 https://dav.jianguoyun.com/dav/suprlogs/）": "WebDAV URL (e.g. https://dav.jianguoyun.com/dav/suprlogs/)",
+   "用户名 / 邮箱": "Username / email",
+   "应用密码": "App password",
+   "同步文件名（默认 maam-sync.maam）": "Sync filename (defaults to maam-sync.maam)",
+@@ -861,12 +861,12 @@ export const english = {
+   "正在加载「{0}」": "Loading “{0}”",
+   "首次打开正在渲染 {0} 页面，加载完成后再次切换将瞬间直达…": "Opening {0} for the first time. Future switches will be faster.",
+   "正在等待系统浏览器完成 Google 授权…": "Waiting for Google sign-in in your browser…",
+-  "请在默认浏览器中选择 Google 账号并确认返回「叠号」，授权完成后将自动接入原生协议单聊。": "Select a Google account and confirm returning to 叠号 to start chatting.",
++  "请在默认浏览器中选择 Google 账号并确认返回「Suprlogs」，授权完成后将自动接入原生协议单聊。": "Select a Google account and confirm returning to Suprlogs to start chatting.",
+   "返回登录页": "Back to sign-in",
+   "重新打开默认浏览器": "Reopen default browser",
+   "粘贴 Token": "Paste Token",
+   "正在等待系统浏览器完成授权…": "Waiting for sign-in in your browser…",
+-  "请在默认浏览器中选择登录账号，授权完成后将自动同步会话并返回「叠号」。": "Choose an account in your browser. Your session will sync when you return to 叠号.",
++  "请在默认浏览器中选择登录账号，授权完成后将自动同步会话并返回「Suprlogs」。": "Choose an account in your browser. Your session will sync when you return to Suprlogs.",
+   "{0} · 待接入": "{0} · Coming soon",
+   "首版暂未启用应用内嵌会话。访问官网不会覆盖上次已打开的账号记录。": "You can visit the official site while keeping your current account selection.",
+   "打开 {0} 官网": "Open the {0} website",
+@@ -1183,7 +1183,7 @@ export const english = {
+   "外部消息通道（微信 iLink / QQ 机器人）": "External IM Channels (WeChat iLink / QQ Bot)",
+   "+ 添加微信 iLink": "+ Add WeChat iLink",
+   "+ 添加 QQ 机器人": "+ Add QQ Bot",
+-  "暂未配置外部消息通道。接入后可在微信或 QQ 里直接给叠号群聊或单聊账号发指令并接收回复。": "No external IM channels configured. Connect WeChat or QQ to command Diehao groups/accounts remotely.",
++  "暂未配置外部消息通道。接入后可在微信或 QQ 里直接给Suprlogs群聊或单聊账号发指令并接收回复。": "No external IM channels configured. Connect WeChat or QQ to command Suprlogs groups/accounts remotely.",
+   "已处理 {0} 条": "{0} handled",
+   "最近访客：{0}": "Last sender: {0}",
+   "加入白名单": "Allow",
+@@ -1248,7 +1248,7 @@ export const english = {
+   "已保存到下载目录：{0}": "Saved to Downloads: {0}",
+   "已保存：{0}": "Saved: {0}",
+   "已复制全文": "Copied full text",
+-  "叠号": "叠号",
++  "Suprlogs": "Suprlogs",
+   "常规": "General",
+   "文件下载位置": "Download location",
+   "系统默认下载目录": "System default Downloads folder",
+@@ -1266,7 +1266,7 @@ export const english = {
+   "Token 赞助": "Token Sponsor",
+   "Token 赞助 · 支持项目持续维护": "Token Sponsor · Support ongoing development",
+   "微信支付 · 支付宝 · 币安支付": "WeChat Pay · Alipay · Binance Pay",
+-  "如果「叠号」帮你省下了时间，欢迎赞助一点 AI Token 续命 ☕": "If Diehao saves you time, feel free to sponsor a few AI tokens ☕",
++  "如果「Suprlogs」帮你省下了时间，欢迎赞助一点 AI Token 续命 ☕": "If Suprlogs saves you time, feel free to sponsor a few AI tokens ☕",
+   "开源免费、纯属自愿，感谢每一份支持！": "Free & open source, completely optional. Thank you for every bit of support!",
+   "微信支付": "WeChat Pay",
+   "支付宝": "Alipay",
+@@ -1393,7 +1393,7 @@ export const english = {
+   "内置大脑 · API / CLI": "Built-in Brain · API / CLI",
+   "Magpie 本地": "Magpie Local",
+   "内置大脑": "Built-in Brain",
+-  "为叠号配置唯一的主大模型（支持视觉识图与控制电脑），可用于单聊与群聊协作。": "Configure a single primary LLM for Diehao (supports Vision & Computer Use) in direct and group chats.",
++  "为Suprlogs配置唯一的主大模型（支持视觉识图与控制电脑），可用于单聊与群聊协作。": "Configure a single primary LLM for Suprlogs (supports Vision & Computer Use) in direct and group chats.",
+   "模型配置": "Model",
+   "电脑控制": "Desktop Control",
+   "显示名称": "Display Name",
+@@ -1403,7 +1403,7 @@ export const english = {
+   "模型名称": "Model Name",
+   "例如 gpt-4o / claude-sonnet-4 / qwen2.5vl:7b": "e.g. gpt-4o / claude-sonnet-4 / qwen2.5vl:7b",
+   "支持视觉识图 (Vision · 控电脑截屏识图必需)": "Supports Vision (required for screen understanding)",
+-  "允许叠号中的 AI 助手控制当前电脑（Muse / Hark / Cue / 内置大脑均可用，无需强制配置大脑）": "Allow AI assistants in Diehao to control this computer (Muse / Hark / Cue / Built-in Brain, no Brain required)",
++  "允许Suprlogs中的 AI 助手控制当前电脑（Muse / Hark / Cue / 内置大脑均可用，无需强制配置大脑）": "Allow AI assistants in Suprlogs to control this computer (Muse / Hark / Cue / Built-in Brain, no Brain required)",
+   "急停快捷键：Cmd/Ctrl+Shift+Esc（执行中可随时一键中止）": "Emergency stop shortcut: Cmd/Ctrl+Shift+Esc",
+   "开始单聊": "Start Chat",
+   "其他外部 API/CLI →": "Other API / CLI →",
+@@ -1419,7 +1419,7 @@ export const english = {
+   "已发现 {0} 个工具：{1}": "Discovered {0} tools: {1}",
+   "长按拖动排序": "Hold to drag & reorder",
+   "连接失败": "Connection failed",
+-  "本地 MCP Server（开放叠号能力给 Claude Code / Codex）": "Local MCP Server (expose Diehao desktop tools to Claude Code / Codex)",
++  "本地 MCP Server（开放Suprlogs能力给 Claude Code / Codex）": "Local MCP Server (expose Suprlogs desktop tools to Claude Code / Codex)",
+   "运行中": "Running",
+   "未启动": "Stopped",
+   "开启本地 HTTP MCP 服务（仅监听 127.0.0.1，需开启桌面控制后调用）": "Enable local HTTP MCP server (binds 127.0.0.1 only; requires Desktop Control enabled)",
+@@ -1452,7 +1452,7 @@ export const english = {
+   "远程控制 · 端到端加密": "Remote Control · E2E Encrypted",
+   "目标电脑离线": "Target PC Offline",
+   "通过自建端到端加密通道远程控制 {0}": "Remote-controlling {0} over E2E encrypted sync",
+-  "目标电脑「{0}」当前离线，请保持电脑端叠号运行并连接自建实时同步。": "Target computer “{0}” is offline. Keep Diehao running on desktop with Real-Time Sync connected.",
++  "目标电脑「{0}」当前离线，请保持电脑端Suprlogs运行并连接自建实时同步。": "Target computer “{0}” is offline. Keep Suprlogs running on desktop with Real-Time Sync connected.",
+   "目标电脑「{0}」未开启「允许远程控制」，请在电脑端 内置大脑 → 电脑控制 中勾选。": "Target computer “{0}” has not enabled “Allow remote control”. Enable it in Desktop Brain -> Desktop Control.",
+   "仅当前设备": "This device only",
+   "自定义显示与排序": "Customize tabs & order",
+@@ -1461,4 +1461,9 @@ export const english = {
+   "{0} 项": "{0} items",
+   "已保存筛选栏设置": "Filter bar preferences saved",
+   "暂未支持": "Not yet supported",
++  "关于 Suprlogs": "About Suprlogs",
++  "Suprlogs 是 Multi-Agent Account Manager 的印度尼西亚语本地化分支，原作者为 ldjx7。": "Suprlogs is an Indonesian localization fork of Multi-Agent Account Manager, originally created by ldjx7.",
++  "Suprlogs 与原作者及任何 AI 平台均无隶属、赞助或背书关系。": "Suprlogs is not affiliated with, sponsored by, or endorsed by the original creator or any AI platform.",
++  "原作者 ldjx7 · Apache-2.0": "Original creator ldjx7 · Apache-2.0",
++  "原作者仓库": "Original creator repository",
+ } as const;
+diff --git a/src/locales/id.ts b/src/locales/id.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..318eee03bbcd34c7c0c220c4e6c21f48ead67d07
+--- /dev/null
++++ b/src/locales/id.ts
+@@ -0,0 +1,1784 @@
++export const indonesian = {
++  "界面语言": "Bahasa",
++  "跟随系统": "Ikuti sistem",
++  "纽约": "New York",
++  "洛杉矶": "Los Angeles",
++  "伦敦": "London",
++  "东京": "Tokyo",
++  "新加坡": "Singapura",
++  "上海": "Shanghai",
++  "极致简洁中文": "Bahasa Mandarin sederhana yang ringkas",
++  "约束各成员直接给结论和关键点，禁止寒暄和铺垫。": "Minta setiap anggota langsung menyampaikan kesimpulan dan poin utama, tanpa basa-basi atau pembuka.",
++  "架构与风险评审": "Tinjauan Arsitektur dan Risiko",
++  "从稳定性、边界情况、安全性和性能四个维度输出意见。": "Tinjau stabilitas, kasus tepi, keamanan, dan kinerja.",
++  "交叉事实核查": "Verifikasi Silang Fakta",
++  "要求先指出前序发言或前提中的漏洞，再补充新结论。": "Identifikasi celah dalam jawaban atau asumsi sebelumnya sebelum menambahkan kesimpulan baru.",
++  "Ollama 本地": "Ollama Lokal",
++  "我": "Saya",
++  "群聊": "Grup chat",
++  "加载更早的消息": "Muat pesan yang lebih lama",
++  "历史消息读取不完整": "Riwayat pesan tidak dapat dimuat sepenuhnya",
++  "登录已失效": "Sesi telah berakhir",
++  "额度耗尽{0}": "Kuota habis{0}",
++  "深色": "Gelap",
++  "浅色": "Terang",
++  "跟随": "Sistem",
++  "关闭提示": "Tutup pemberitahuan",
++  "异常": "Error",
++  "需重登": "Perlu masuk lagi",
++  "已限额": "Mencapai batas",
++  "偏低": "Rendah",
++  "在线可聊": "Tersedia",
++  "待检测": "Belum diperiksa",
++  "限": "Batas",
++  "群": "G",
++  "发现新版本 v{0}（点击更新）": "Pembaruan tersedia: v{0}",
++  "检查更新": "Periksa pembaruan",
++  "新版": "Baru",
++  "更新": "Perbarui",
++  "托盘常驻与全局快捷键设置": "Pengaturan ikon baki sistem dan pintasan global",
++  "Suprlogs · AI 助手多账号工作台": "Suprlogs · Pengelola Akun AI",
++  "主导航": "Navigasi utama",
++  "消息与对话": "Pesan dan percakapan",
++  "消息": "Pesan",
++  "通讯录（AI 平台与账号）": "Platform dan akun AI",
++  "通讯录": "Kontak",
++  "代理池路由": "Perutean pool proxy",
++  "代理池": "Pool proxy",
++  "跨设备多端加密同步": "Sinkronisasi terenkripsi antarperangkat",
++  "同步": "Sinkronisasi",
++  "外观主题：{0}（点击切换）": "Tema: {0} (klik untuk mengubah)",
++  "加入 AI 交流群 · QQ 1134249277": "Gabung komunitas AI · QQ 1134249277",
++  "交流群": "Komunitas",
++  "设置": "Pengaturan",
++  "拖拽缩放导航栏宽度（双击恢复默认，拖至最左收起）": "Seret untuk mengubah lebar navigasi. Klik dua kali untuk mengatur ulang, atau seret ke ujung kiri untuk menciutkan.",
++  "收起导航与设置栏": "Ciutkan navigasi dan pengaturan",
++  "展开导航与设置栏": "Luaskan navigasi dan pengaturan",
++  "收起账号与会话列表": "Ciutkan daftar akun dan percakapan",
++  "展开账号与会话列表": "Luaskan daftar akun dan percakapan",
++  "侧栏折叠控制": "Kontrol bilah sisi",
++  "导航": "Navigasi",
++  "列表": "Daftar",
++  "新增 {0} 账号": "Tambah akun {0}",
++  "发起多 AI 群聊": "Mulai grup chat multi-AI",
++  "添加自定义 AI 站点": "Tambah situs AI kustom",
++  "管理 API / CLI 成员": "Kelola agen API / CLI",
++  "管理代理池": "Kelola pool proxy",
++  "多端加密同步": "Sinkronisasi terenkripsi",
++  "全部": "Semua",
++  "{0}: [附件 {1}]": "{0}: [Lampiran: {1}]",
++  "{0} 位成员协同": "Berkolaborasi dengan {0}",
++  "{0} 个 AI 成员 · 点击进入协同": "Anggota AI: {0} · Buka grup chat",
++  "部分成员需重新认证": "Sebagian anggota perlu masuk lagi",
++  "取消置顶": "Lepas sematan",
++  "置顶会话": "Sematkan percakapan",
++  "已置顶": "Disematkan",
++  "置顶": "Sematkan",
++  "群({0})": "Grup ({0})",
++  "⚡ 轻量原生对话": "⚡ Chat ringan",
++  "网页隔离会话": "Sesi web terisolasi",
++  "登录态失效，请重登": "Sesi telah berakhir. Silakan masuk lagi.",
++  "已限额{0}": "Mencapai batas{0}",
++  "我: ": "Saya: ",
++  "[附件 {0}]": "[Lampiran: {0}]",
++  " ⚡协议": " ⚡ Langsung",
++  " · 网页": " · Web",
++  "已达限额": "Mencapai batas kuota",
++  "剩余额度 {0}%": "Sisa kuota {0}%",
++  "本地 CLI": "CLI lokal",
++  "聊天记录 ({0})": "Riwayat chat ({0})",
++  "当前分类下暂无匹配会话": "Tidak ada percakapan dalam kategori ini",
++  "查看全部会话": "Lihat semua percakapan",
++  "未找到匹配的会话或聊天记录": "Tidak ada percakapan atau pesan yang cocok",
++  "暂无账号或群聊": "Belum ada akun atau grup chat",
++  "+ 发起群聊": "+ Grup chat baru",
++  "+ 添加账号": "+ Tambah akun",
++  "删除自定义站点「{0}」": "Hapus situs kustom “{0}”",
++  "点击添加第一个 {0} 账号": "Tambahkan akun {0} pertama Anda",
++  "池:{0}·{1}": "Pool: {0} · {1}",
++  "池:{0}": "Pool: {0}",
++  "独立代理": "Proxy khusus",
++  "⚡协议": "⚡ Langsung",
++  "网页": "Web",
++  "点击打开会话": "Buka percakapan",
++  "编辑": "Edit",
++  "移除": "Hapus",
++  "点击接入 OpenAI API 或本地 CLI": "Hubungkan OpenAI API atau CLI lokal",
++  "API / CLI 智能体": "Agen API / CLI",
++  "管理 API / CLI": "Kelola API / CLI",
++  "点击发起第一个多 AI 群聊": "Mulai grup chat multi-AI pertama Anda",
++  "{0} 个成员 · {1} 条消息": "Anggota: {0} · Pesan: {1}",
++  "多 AI 协同群聊": "Grup chat kolaborasi multi-AI",
++  "发起新群聊": "Mulai grup chat",
++  "智能切到 {0} 最高额度账号": "Beralih ke akun {0} dengan sisa kuota terbanyak",
++  "智能切号": "Peralihan cerdas",
++  "按剩余额度降序排列 {0}": "Urutkan {0} berdasarkan sisa kuota",
++  "额度排序": "Urutkan berdasarkan kuota",
++  "刷新全平台可用额度": "Muat ulang kuota semua platform",
++  "刷额度": "Muat ulang kuota",
++  "额度与登录态总览看板": "Dasbor kuota dan status masuk",
++  "总览": "Ringkasan",
++  "添加自定义隔离网页站点": "Tambah situs web terisolasi kustom",
++  "自定义站点": "Situs kustom",
++  "未找到匹配的代理池": "Tidak ada pool proxy yang cocok",
++  "尚未创建代理池": "Belum ada pool proxy",
++  "+ 新建代理池": "+ Pool proxy baru",
++  " · 含订阅": " · Langganan",
++  "{0} 节点{1}": "{0} node{1}",
++  "时区: {0}": "Zona waktu: {0}",
++  "已绑 {0} 账号": "{0} tertaut",
++  "独立代理账号 ({0})": "Proxy khusus ({0})",
++  "全局代理池": "Pool proxy global",
++  "共 {0} 个代理池 · 自动健康检查与轮询隔离": "Pool: {0} · Pemeriksaan kesehatan dan rotasi otomatis",
++  "搜索会话、AI 或群聊...": "Cari chat atau agen…",
++  "搜索平台、账号、代理...": "Cari kontak…",
++  "搜索代理池或节点...": "Cari pool proxy…",
++  "清除搜索": "Hapus pencarian",
++  "快速新建 / 管理": "Tindakan cepat",
++  "拖拽缩放账号列表宽度（双击恢复默认，拖至最左收起）": "Seret untuk mengubah lebar daftar. Klik dua kali untuk mengatur ulang, atau seret ke ujung kiri untuk menciutkan.",
++  "详情信息": "Detail",
++  "收起详情": "Sembunyikan detail",
++  "串行交叉评审": "Tinjauan berurutan",
++  "接力协同 (A2A)": "Estafet A2A",
++  "并行广播": "Siaran paralel",
++  "共享上下文": "Konteks bersama",
++  "取消置顶群聊": "Lepas sematan grup chat",
++  "置顶该群聊": "Sematkan grup chat",
++  "成员数量": "Anggota",
++  "{0} 个": "{0}",
++  "消息总数": "Pesan",
++  "{0} 条": "{0}",
++  "共享技能": "Skill bersama",
++  "{0} 启用": "{0} aktif",
++  "群成员 ({0})": "Anggota grup ({0})",
++  "添加 / 调整群成员": "Tambah atau edit anggota grup",
++  "调整": "Kelola",
++  "群操作": "Tindakan grup",
++  "编辑群名与成员": "Edit nama dan anggota grup",
++  "配置共享上下文与技能": "Konfigurasikan konteks dan skill bersama",
++  "导出聊天记录 (MD)": "Ekspor riwayat chat (MD)",
++  "清空群聊记录": "Bersihkan riwayat grup chat",
++  "删除群聊": "Hapus grup chat",
++  "模型": "Model",
++  "接口地址": "Endpoint API",
++  "默认": "Bawaan",
++  "命令": "Perintah",
++  "工作目录": "Direktori kerja",
++  "智能体操作": "Tindakan agen",
++  "编辑直连配置": "Edit pengaturan koneksi",
++  "管理全部 API / CLI": "Kelola agen API / CLI",
++  "池 · {0} · {1} (固定)": "Pool · {0} · {1} (tetap)",
++  "池 · {0} (自动)": "Pool · {0} (otomatis)",
++  "直连网络": "Koneksi langsung",
++  "⚡ 纯原生协议": "⚡ Protokol langsung",
++  "⚡ 轻量原生协议": "⚡ Chat ringan",
++  "网页隔离模式": "Mode web terisolasi",
++  "额度与套餐": "Kuota dan paket",
++  "可用额度": "Kuota tersedia",
++  "状态": "Status",
++  "置顶该账号": "Sematkan akun",
++  "切换网页隔离模式": "Beralih ke mode web terisolasi",
++  "切换轻量原生对话": "Beralih ke chat ringan",
++  "复制 Cookie": "Salin Cookie",
++  "重新授权登录": "Masuk lagi",
++  "粘贴 Token / Cookie": "Tempel Token / Cookie",
++  "退出当前账号": "Keluar dari akun ini",
++  "运行模式": "Mode",
++  "账号状态": "Status akun",
++  "网络与环境隔离": "Jaringan dan isolasi",
++  "代理路由": "Rute proxy",
++  "伪装时区": "Penggantian zona waktu",
++  "快捷操作": "Tindakan cepat",
++  "编辑名称 / 代理 / Cookie": "Edit nama, proxy, atau Cookie",
++  "刷新账号页面": "Muat ulang halaman akun",
++  "清理会话并重登": "Bersihkan sesi dan masuk lagi",
++  "移除该账号": "Hapus akun ini",
++  "最小化": "Perkecil",
++  "最大化 / 还原": "Perbesar / Pulihkan",
++  "最大化": "Perbesar",
++  "关闭": "Tutup",
++  "代理池: {0} · {1}": "Pool proxy: {0} · {1}",
++  "代理池: {0}": "Pool proxy: {0}",
++  "对话模式切换": "Ganti mode chat",
++  "切换到轻量原生协议对话": "Beralih ke chat ringan",
++  "⚡ 协议": "⚡ Langsung",
++  "网页隔离": "Web terisolasi",
++  "部分 Cookie 未写入 Windows 隔离资料": "Sebagian Cookie tidak dapat disimpan di profil terisolasi Windows.",
++  "当前账号已达限额，点击智能切到有余量的账号": "Akun ini telah mencapai batasnya. Beralih ke akun yang masih memiliki sisa kuota.",
++  "已限额{0} · 智能切号": "Mencapai batas{0} · Peralihan cerdas",
++  "收起详情面板": "Sembunyikan panel detail",
++  "展开详情面板": "Tampilkan panel detail",
++  "刷新网页": "Muat ulang halaman",
++  "昨天 {0}": "Kemarin {0}",
++  "{0}月{1}日 {2}": "{1}/{0} {2}",
++  "{0}年{1}月{2}日 {3}": "{2}/{1}/{0} {3}",
++  "日满": "Batas harian",
++  "月满": "Batas bulanan",
++  "用尽": "Habis",
++  "用额外": "Menggunakan kuota tambahan",
++  "{0}重置": "Direset {0}",
++  "月": "Bulanan",
++  "额外": "Tambahan",
++  "{0} 100% · 已耗尽": "{0} 100% · Habis",
++  "额外额度": "Kuota tambahan",
++  "Cookie 已过期": "Cookie telah kedaluwarsa",
++  "Cookie 已于 {0} 过期（需重新登录或刷新）": "Cookie kedaluwarsa pada {0}. Silakan masuk lagi atau muat ulang.",
++  "Cookie 过期时间：{0}": "Cookie kedaluwarsa: {0}",
++  "Cookie 约 {0} 年": "Cookie: sisa ±{0} tahun",
++  "Cookie 剩 {0} 天": "Cookie: sisa {0} hari",
++  "Cookie 剩 {0} 小时": "Cookie: sisa {0} jam",
++  "Cookie 剩 {0} 分钟": "Cookie: sisa {0} menit",
++  "{0} 天 {1} 小时": "{0} hari {1} jam",
++  "{0} 天": "{0} hari",
++  "{0} 小时 {1} 分钟": "{0} jam {1} menit",
++  "{0} 分钟": "{0} menit",
++  "Cookie 有效期至 {0}（剩余 {1}）": "Cookie berlaku hingga {0} (sisa {1})",
++  "Cookie 有效期至 {0}": "Cookie berlaku hingga {0}",
++  "仅本次会话有效": "Hanya untuk sesi ini",
++  "会话级 Cookie（关闭应用后可能需重新登录）": "Cookie sesi. Anda mungkin perlu masuk lagi setelah menutup aplikasi.",
++  "浏览器会话级 Cookie，未设置固定过期时间": "Cookie sesi browser tanpa waktu kedaluwarsa tetap",
++  "校验中": "Memverifikasi",
++  "正在替换": "Mengganti",
++  "完成": "Selesai",
++  "待授权": "Perlu persetujuan",
++  "正在准备下载...": "Menyiapkan unduhan...",
++  "发现新版本 v{0}": "Pembaruan tersedia: v{0}",
++  "最新 v{0}": "Terbaru: v{0}",
++  "当前 v{0}": "Saat ini: v{0}",
++  "正在连接 GitHub Releases 检查版本信息...": "Memeriksa pembaruan di GitHub Releases...",
++  "包含稳定性改进与问题修复。": "Peningkatan stabilitas dan perbaikan bug.",
++  "当前发布尚未包含本平台自动安装包，请点击「发布页」手动下载。": "Belum ada installer otomatis untuk platform ini. Unduh dari halaman rilis.",
++  "当前已是最新版本。": "Anda sudah menggunakan versi terbaru.",
++  "更新中...": "Memperbarui...",
++  "已授权，继续安装": "Izin diberikan. Lanjutkan instalasi",
++  "前往下载 IPA": "Unduh IPA",
++  "立即下载并更新": "Unduh dan perbarui",
++  "检查中...": "Memeriksa...",
++  "重新检查": "Periksa lagi",
++  "发布页": "Halaman rilis",
++  "暂无可用成员，请先登录网页账号或添加 API / CLI 成员。": "Belum ada anggota yang tersedia. Masuk ke akun web atau tambahkan agen API / CLI.",
++  "已自动过滤 {0} 个未登录或登录失效网页账号（已选 {1}/30）。": "Melewati {0} akun yang belum masuk atau sesinya kedaluwarsa ({1}/30 dipilih).",
++  "支持网页账号与 API / CLI 混合协同（已选 {0}/30）。": "Gabungkan akun web dengan agen API dan CLI ({0}/30 dipilih).",
++  "正在获取最新交流群二维码…": "Memuat kode QR komunitas…",
++  "QQ 交流群": "Komunitas QQ",
++  "QQ交流群二维码": "Kode QR komunitas QQ",
++  "微信交流群": "Komunitas WeChat",
++  "微信交流群二维码": "Kode QR komunitas WeChat",
++  "加入「Suprlogs」AI交流群": "Gabung komunitas AI Suprlogs",
++  "问题反馈 · 许愿新 AI 平台适配 · 交流多账号玩法": "Laporkan masalah, minta integrasi AI baru, atau berbagi tips mengelola banyak akun.",
++  "可扫码加入 QQ 群（群号 1134249277）或微信群，也可直接加入 Telegram 群组。": "Pindai kode untuk gabung QQ (grup 1134249277) atau WeChat, atau langsung gabung grup Telegram.",
++  "更新时间：{0}": "Diperbarui: {0}",
++  "刷新中...": "Menyegarkan...",
++  "刷新二维码": "Segarkan kode QR",
++  "QQ 群号：": "ID grup QQ: ",
++  "复制群号": "Salin ID grup",
++  "Telegram 群组：": "Grup Telegram:",
++  "打开 Telegram 群": "Buka grup Telegram",
++  "复制链接": "Salin tautan",
++  "GitHub 讨论区": "GitHub Discussions",
++  "全部 {0} 个": "Semua {0}",
++  "已选 {0} / {1} 个": "{0} dari {1} dipilih",
++  "收起": "Ciutkan",
++  "选择账号": "Pilih akun",
++  "已登录": "Sudah masuk",
++  "未登录": "Belum masuk",
++  "全选": "Pilih semua",
++  "清空": "Bersihkan",
++  "同步 / 导出账号：{0}": "Sinkronisasi atau ekspor akun: {0}",
++  "上传密文中...": "Mengunggah data terenkripsi...",
++  "重新生成": "Buat ulang",
++  "生成随机加密中转码": "Buat kode relay terenkripsi",
++  "不收集任何用户数据：每次同步均在本地随机生成一次性 256-bit 密钥进行 AES-256-GCM 端到端加密，密钥仅包含在二维码/同步串中，绝不上传服务端；服务端仅临时暂存纯密文，无法解密，3 分钟或拉取完成后立即销毁。": "Setiap transfer menggunakan kunci AES-GCM 256-bit acak sekali pakai. Server hanya menerima ciphertext dan menghapusnya setelah diambil atau setelah 3 menit. Kunci hanya dibagikan melalui kode QR atau string sinkronisasi.",
++  "官网或自建 Cloudflare Worker 地址（https://...）": "URL Cloudflare Worker resmi atau mandiri (https://...)",
++  "开启中...": "Memulai...",
++  "重新开启": "Mulai ulang berbagi",
++  "开启共享": "Mulai berbagi",
++  "默认仅通过本地局域网点对点直连（3 分钟或最多 3 次拉取后自动关闭）。": "Berbagi langsung melalui jaringan lokal Anda. Berbagi berakhir setelah 3 menit atau 3 kali unduhan.",
++  "同步口令（留空自动生成 6 位数字 PIN）": "Kode sandi sinkronisasi (kosongkan untuk PIN 6 digit acak)",
++  "中转通道": "Relay",
++  "局域网地址": "Alamat jaringan lokal",
++  "端到端加密": "Enkripsi ujung ke ujung",
++  "同步口令": "Kode sandi sinkronisasi",
++  "销毁策略": "Jadwal penghapusan",
++  "有效期": "Berakhir dalam",
++  "后自动销毁": " sebelum penghapusan otomatis",
++  "立即销毁并停止": "Berhenti dan hapus sekarang",
++  "停止共享": "Berhenti berbagi",
++  "打包内容": "Data yang disertakan",
++  "{0} 个账号（含 {1} 个登录态）": "Akun: {0} (dengan sesi: {1})",
++  "约 3 分钟 / 最多 {0} 次拉取{1}": "Sekitar 3 mnt / hingga {0} unduhan{1}",
++  "复制同步串": "Salin string sinkronisasi",
++  "正在识别并同步...": "Memindai dan menyinkronkan...",
++  "扫码直接同步": "Pindai untuk sinkronisasi",
++  "拉取中...": "Mengunduh...",
++  "拉取并合并": "Unduh dan gabungkan",
++  "作为发送端（生成临时加密共享）": "Kirim (buat berbagi terenkripsi sementara)",
++  "启用官网 / Cloudflare 加密中转通道（默认关闭，跨网或开代理时可选）": "Gunakan relay terenkripsi untuk sinkronisasi antarjaringan atau proxy (nonaktif secara bawaan)",
++  "作为接收端（扫码或输入同步串拉取）": "Terima (pindai kode QR atau masukkan string sinkronisasi)",
++  "输入局域网地址或粘贴 maam-sync:// 同步串（支持局域网与中转码）": "Masukkan alamat lokal atau tempel string maam-sync://",
++  "口令或二维码自动填入的端到端密钥片段": "Kode sandi atau kunci enkripsi dari kode QR",
++  "测试中...": "Menguji...",
++  "测试连接": "Uji koneksi",
++  "加密上传中...": "Mengenkripsi dan mengunggah...",
++  "加密上传到 WebDAV": "Enkripsi dan unggah ke WebDAV",
++  "拉取解密中...": "Mengunduh dan mendekripsi...",
++  "从 WebDAV 拉取并合并": "Unduh dan gabungkan dari WebDAV",
++  "每 {0} 分钟": "Setiap {0} mnt",
++  "保存中...": "Menyimpan...",
++  "保存自动同步设置": "Simpan pengaturan sinkronisasi otomatis",
++  "最近同步：{0}{1}": "Sinkronisasi terakhir: {0}{1}",
++  "WebDAV 服务器配置": "Pengaturan server WebDAV",
++  "支持坚果云、Nextcloud、AList / OpenList、NAS 等标准 WebDAV（公网需使用 HTTPS，局域网可用 HTTP）。连接或同步成功后会自动记住地址与凭据。": "Mendukung layanan WebDAV standar, termasuk Nutstore, Nextcloud, AList, OpenList, dan perangkat NAS. Gunakan HTTPS di internet atau HTTP di jaringan lokal Anda. Koneksi yang berhasil akan menyimpan server dan kredensial Anda.",
++  "WebDAV 地址（如 https://dav.jianguoyun.com/dav/suprlogs/）": "URL WebDAV (mis. https://dav.jianguoyun.com/dav/suprlogs/)",
++  "用户名 / 邮箱": "Nama pengguna / email",
++  "应用密码": "Kata sandi aplikasi",
++  "同步文件名（默认 maam-sync.maam）": "Nama file sinkronisasi (bawaan maam-sync.maam)",
++  "端到端加密上传与增量拉取": "Unggahan terenkripsi dan unduhan inkremental",
++  "所有账号、时区、群聊与 Cookie（代理配置按上方开关决定）均在本地使用 AES-256-GCM 加密后上传，WebDAV 网盘仅保存密文（自动同步口令仅安全保存于本机，不上传服务端）；拉取采用增量合并，不删除本机已有账号。": "Akun, zona waktu, chat, dan Cookie dienkripsi dengan AES-256-GCM sebelum diunggah. Opsi proxy di atas menentukan apakah proxy disertakan. Frasa sandi sinkronisasi Anda tetap di perangkat ini. Unduhan digabungkan dengan akun yang ada.",
++  "设置/输入端到端加密口令（至少 4 位，两端需一致）": "Frasa sandi enkripsi (minimal 4 karakter, sama di kedua perangkat)",
++  "无感自动同步": "Sinkronisasi otomatis",
++  "启用后启动时自动拉取最新云端变更，账号/聊天/代理变动后后台静默加密推送（推送前先拉取合并远端更新防覆盖）。": "Unduh perubahan saat aplikasi dimulai dan unggah perubahan akun, chat, atau proxy terenkripsi di latar belakang. Sebelum mengunggah, aplikasi mengunduh dan menggabungkan perubahan jarak jauh terbaru.",
++  "开启后台定时自动推送变更": "Jadwalkan unggahan latar belakang",
++  "应用启动时自动从 WebDAV 拉取并合并": "Unduh dan gabungkan dari WebDAV saat aplikasi dimulai",
++  "自动同步中包含代理与代理池配置": "Sertakan proxy dan pool proxy dalam sinkronisasi otomatis",
++  "定时同步间隔（分钟）": "Interval sinkronisasi (menit)",
++  "导出中...": "Mengekspor...",
++  "导出备份": "Ekspor cadangan",
++  "已保存：": "Tersimpan:",
++  "打开文件位置": "Tampilkan lokasi file",
++  "已加密 {0} 个账号（{1} 个含 Cookie）。{2}": "{0} akun terenkripsi ({1} dengan Cookie). {2}",
++  "保存 .maam 文件": "Simpan file .maam",
++  "复制密文": "Salin data terenkripsi",
++  "已读取文件：{0}": "File dimuat: {0}",
++  "导入中...": "Mengimpor...",
++  "解密并导入": "Dekripsi dan impor",
++  "导出加密备份（.maam）": "Ekspor cadangan terenkripsi (.maam)",
++  "AES-256-GCM 端到端加密包含所有账号、时区、群聊与 Cookie 登录态（代理配置按上方开关决定）。": "Cadangan menggunakan enkripsi AES-256-GCM dan mencakup akun, zona waktu, grup chat, dan Cookie sesi. Gunakan opsi di atas untuk menyertakan proxy.",
++  "设置加密口令（至少 4 位）": "Frasa sandi enkripsi (minimal 4 karakter)",
++  "导入并解密备份": "Impor dan dekripsi cadangan",
++  "或直接在此粘贴 .maam 加密备份全文": "Atau tempel isi cadangan .maam terenkripsi di sini",
++  "输入备份时的解密口令": "Masukkan frasa sandi cadangan",
++  "，合并 {0} 个群聊": ", grup chat digabungkan: {0}",
++  "，合并 {0} 个代理池": ", pool proxy digabungkan: {0}",
++  "（{0} 个 Cookie 写入跳过）": " (Cookie dilewati: {0})",
++  "同步成功：新增 {0} 个账号，更新 {1} 个账号，写入 {2} 个登录态{3}{4}{5}": "Sinkronisasi selesai: akun ditambahkan: {0}, diperbarui: {1}, sesi diimpor: {2}{3}{4}{5}",
++  "扫码 / 局域网": "Kode QR / LAN",
++  "WebDAV 云同步": "Sinkronisasi WebDAV",
++  "加密备份文件": "Cadangan terenkripsi",
++  "同步 / 导出时包含账号代理与代理池配置（默认关闭，跨设备建议关闭）": "Sertakan pengaturan proxy akun dan pool dalam sinkronisasi atau ekspor (nonaktif secara bawaan)",
++  "禁用": "Nonaktif",
++  "快捷键已生效": "Pintasan aktif",
++  "未激活": "Tidak aktif",
++  "已禁用": "Nonaktif",
++  "5 分钟": "5 mnt",
++  "15 分钟": "15 mnt",
++  "30 分钟": "30 mnt",
++  "仅手动": "Manual saja",
++  "应用设置": "Pengaturan aplikasi",
++  "桌面端设置": "Pengaturan desktop",
++  "关闭主窗口时最小化到系统托盘": "Perkecil ke system tray saat menutup jendela utama",
++  "自动审批权限请求（协议模式）": "Setujui otomatis permintaan izin dalam mode langsung",
++  "自动审批权限请求（前台与后台保活账号）": "Setujui otomatis permintaan izin dalam sesi aktif dan latar belakang",
++  "开启后，单聊/群聊协议模式的工具授权请求将自动允许，并跳过删除/退出/支付等高危操作。": "Menyetujui otomatis permintaan alat dalam chat langsung dan grup chat, kecuali tindakan sensitif seperti menghapus, keluar, atau membayar.",
++  "开启后，单聊/群聊协议模式与保活网页的工具授权请求将自动允许，并跳过删除/退出/支付等高危操作。": "Menyetujui otomatis permintaan alat dalam chat langsung, grup chat, dan sesi web latar belakang, kecuali tindakan sensitif seperti menghapus, keluar, atau membayar.",
++  "同代理仅保活当前账号（防多号同 IP 限流）": "Jaga hanya satu akun tetap aktif per proxy untuk mengurangi batas laju",
++  "开启后，未配独立代理或共用同一代理的同平台账号仅保持当前活跃窗口，切号自动释放旧窗口；关闭则恢复全部后台预热保活。": "Untuk akun di platform yang sama yang berbagi koneksi, pertahankan hanya jendela saat ini. Beralih akun akan melepas jendela lama. Nonaktifkan untuk menjaga semua sesi latar belakang tetap siap.",
++  "已生效": "Aktif",
++  "注册失败": "Pendaftaran gagal",
++  "未启用": "Mati",
++  "在任意应用中按下快捷键即可显示或隐藏主窗口；托盘菜单可完全退出。": "Tekan pintasan di aplikasi mana pun untuk menampilkan atau menyembunyikan jendela utama. Gunakan menu tray untuk keluar.",
++  "后台静默保活 / 额度检测间隔（分钟）": "Interval pemeriksaan sesi latar belakang dan kuota (menit)",
++  "窗口切回与定时检查均受此间隔限制；设为 0 则仅手动刷新。": "Interval ini berlaku untuk penyegaran saat fokus dan pemeriksaan terjadwal. Atur ke 0 untuk penyegaran manual saja.",
++  "全局呼出 / 隐藏快捷键": "Pintasan global tampil / sembunyi",
++  "CommandOrControl+Shift+M（留空禁用）": "CommandOrControl+Shift+M (kosongkan untuk menonaktifkan)",
++  "多账号独立代理池（路由器模式）": "Pool proxy per akun",
++  "管理代理池 ({0})": "Kelola pool ({0})",
++  "也可在账号列表顶部工具栏直接点击「代理池」，支持 HTTP / SOCKS5（含账密）与故障自动切换。": "Buka Proxy dari bilah alat akun. Mendukung autentikasi HTTP dan SOCKS5 serta failover otomatis.",
++  "协议接口抓包诊断（调试授权弹窗与上传）": "Tangkap lalu lintas protokol untuk men-debug persetujuan dan unggahan",
++  "开启后在右侧账号页面触发一次「允许/拒绝」或图片上传，再点击导出（自动脱敏 Cookie 与密钥）。": "Picu persetujuan atau unggahan gambar di sebuah akun, lalu ekspor tangkapannya. Cookie dan kunci disamarkan secara otomatis.",
++  "导出抓包": "Ekspor tangkapan",
++  "保存": "Simpan",
++  "字体与界面缩放": "Zoom font & UI",
++  "常用档位": "Preset",
++  "重置": "Atur ulang",
++  "调整应用内字体与界面显示比例。": "Skalakan teks dan ukuran antarmuka di seluruh aplikasi.",
++  "同步调整界面与内置网页字号，桌面端也支持 Cmd/Ctrl + +/-/0 快捷缩放，右侧网页支持 Ctrl + 滚轮微调。": "Skalakan teks dan UI bersama halaman web tertanam. Juga mendukung Cmd/Ctrl + +/-/0 di desktop dan Ctrl + gulir di dalam halaman.",
++  "启用协议直连加速（Hark / Muse / Cue / 小豆，失败自动回退 WebView）": "Gunakan koneksi langsung untuk Hark, Muse, Cue, dan Xiaodou, dengan cadangan WebView",
++  "消息提醒与提示音（协议直聊 / 群聊回复）": "Notifikasi dan suara untuk balasan langsung dan grup",
++  "测试通知": "Uji notifikasi",
++  "AI 回复时弹出系统通知": "Tampilkan notifikasi sistem untuk balasan AI",
++  "AI 回复时播放提示音": "Putar suara untuk balasan AI",
++  "提示音音量": "Volume suara",
++  "试听": "Pratinjau",
++  "内置音效": "Suara bawaan",
++  "内置": "Bawaan",
++  "清脆琉璃": "Kristal",
++  "轻快气泡": "Gelembung",
++  "温暖木琴": "Marimba",
++  "柔和钢琴": "Piano Lembut",
++  "通知音效": "Suara peringatan",
++  "默认提示音": "Dering bawaan",
++  "选择音频": "Pilih audio",
++  "恢复默认": "Atur ulang bawaan",
++  "内置 4 套通知音效，也可上传 MP3 / WAV / M4A / OGG 自定义音频（2MB 以内）。": "Mencakup 4 suara peringatan bawaan, atau unggah file MP3 / WAV / M4A / OGG khusus (hingga 2 MB).",
++  "自定义通知音文件过大，请选择 2MB 以内的音频": "Suara peringatan khusus terlalu besar; pilih file audio di bawah 2 MB.",
++  "请选择 MP3 / WAV / OGG / M4A 等常见音频文件": "Pilih file audio yang didukung (MP3, WAV, OGG, M4A, dll.).",
++  "读取音频文件失败，请重试": "Gagal membaca file audio. Silakan coba lagi.",
++  "自定义通知音": "Suara peringatan khusus",
++  "仅窗口后台或非当前会话时提醒": "Beri tahu hanya di latar belakang atau di luar chat aktif",
++  "覆盖协议直聊与群聊 AI 回复，可随时关闭通知或声音；网页模式不触发。": "Berlaku untuk balasan chat langsung dan grup chat. Anda dapat mematikan notifikasi atau suara kapan saja.",
++  "取消": "Batal",
++  "账号设置": "Pengaturan akun",
++  "备注名称（留空则自动获取登录邮箱）": "Nama tampilan (kosongkan untuk menggunakan email masuk)",
++  "备注名称（留空保留原备注）": "Nama tampilan (kosongkan untuk mempertahankan nama saat ini)",
++  "[手动] {0}": "[Manual] {0}",
++  "代理池 · {0}": "Pool proxy · {0}",
++  "代理池 · {0} [动态]": "Pool proxy · {0} [Bergilir]",
++  "切换中...": "Menggilir...",
++  "换 IP": "Ganti IP",
++  "已为当前账号分配新会话标识，可点击「测速查IP」验证新出口": "ID sesi baru telah ditetapkan. Jalankan Uji dan periksa IP untuk memverifikasi.",
++  "代理方式（绑定代理池或使用独立代理）": "Rute proxy (pilih pool atau proxy khusus)",
++  "不使用代理池（独立代理 / 系统直连）": "Tanpa pool (proxy khusus atau jaringan sistem)",
++  "探测中...": "Memeriksa...",
++  "测速查IP": "Uji dan periksa IP",
++  "池内指定节点（可选，默认按账号自动分散）": "Node yang disematkan (opsional; ditetapkan otomatis per akun secara bawaan)",
++  "自动分配（故障自动切换）": "Penetapan otomatis (dengan failover)",
++  "独立代理（HTTP / HTTPS / SOCKS5，留空使用系统网络）": "Proxy khusus (HTTP / HTTPS / SOCKS5, kosongkan untuk jaringan sistem)",
++  "http:// / https:// / socks5://user:pass@ip:port": "http:// / https:// / socks5://user:pass@ip:port",
++  "请输入有效的代理地址（http://、https:// 或 socks5://，支持 user:pass@主机:端口）": "Masukkan URL proxy yang valid (http://, https://, atau socks5://, opsional user:pass@host:port)",
++  "固定节点后该账号优先走所选节点；若全部池节点挂掉则拦截直连。点击「测速查IP」可实时验证命中节点与出口 IP。": "Node yang disematkan dicoba terlebih dahulu. Jika semua node pool gagal, aplikasi memblokir akses langsung. Jalankan pengujian untuk memverifikasi node terpilih dan IP keluar.",
++  "仅作用于内嵌页面与协议直连（外部浏览器与更新检查不走此代理）；支持 Resin 粘性模板 {0}、{1}、{2}。": "Berlaku untuk halaman dalam aplikasi dan koneksi langsung. Browser eksternal dan pemeriksaan pembaruan menggunakan koneksinya sendiri. Resin mendukung {0}, {1}, dan {2}.",
++  "通过 WebView2 原生接口按账号独立生效，留空则使用系统时区。": "Mengatur zona waktu terpisah per akun menggunakan WebView2. Kosongkan untuk zona waktu sistem.",
++  "文档加载前注入该账号独立页面，支持夏令时，留空则使用系统时区。": "Mengatur zona waktu akun sebelum halaman dimuat dan mendukung waktu musim panas. Kosongkan untuk zona waktu sistem.",
++  "原生轻量单聊模式（直接用协议卡片对话并释放右侧 WebView 内存；遇到授权确认或复杂网页操作时可随时切回网页端）": "Gunakan chat ringan untuk membebaskan memori WebView. Kembali ke tampilan web untuk persetujuan atau tindakan lanjutan.",
++  "导入 Cookie（可选，支持从 Chrome 等浏览器登录后粘贴）": "Impor Cookie (opsional; tempel dari browser yang sudah masuk)",
++  "导入 Cookie（支持从 Chrome 等浏览器登录后粘贴）": "Impor Cookie (tempel dari browser yang sudah masuk)",
++  "留空则创建后手动登录；粘贴 Cookie 后点击「创建并打开」将直接导入并登录。": "Kosongkan untuk masuk setelah membuat akun. Tempel Cookie untuk masuk saat Anda membuat dan membukanya.",
++  "导入 Cookie": "Impor Cookie",
++  "适用于 Google OAuth 无法在内置窗口直接登录的场景；导入后自动刷新当前账号。": "Gunakan ini saat masuk Google tidak tersedia di jendela tertanam. Mengimpor akan menyegarkan akun ini.",
++  "确认清空？": "Bersihkan data sesi?",
++  "清空登录缓存": "Bersihkan data masuk",
++  "创建中...": "Membuat...",
++  "创建并打开": "Buat dan buka",
++  "备注名称": "Nama tampilan",
++  "自定义时区（留空跟随系统）": "Zona waktu khusus (kosongkan untuk bawaan sistem)",
++  "IANA 时区（例如 America/New_York、Asia/Tokyo）": "Zona waktu IANA (mis. America/New_York atau Asia/Tokyo)",
++  "粘贴 Cookie 请求头（a=1; b=2）、Netscape cookies.txt 或浏览器导出的 JSON 数组...": "Tempel header Cookie (a=1; b=2), Netscape cookies.txt, atau JSON hasil ekspor...",
++  "直连": "Langsung",
++  "编辑「{0}」": "Edit “{0}”",
++  "创建群聊": "Buat grup chat",
++  "当前没有可用成员，可登录网页或点击右上角添加 API / CLI": "Masuk ke akun web atau tambahkan agen API / CLI untuk memulai.",
++  "群聊名称（如：产品头脑风暴）": "Nama grup (mis. Brainstorming produk)",
++  "群聊名称": "Nama grup",
++  "选择参与群聊的网页账号或 API / CLI 成员": "Pilih akun web atau agen API / CLI untuk grup",
++  "+ 管理 API/CLI": "+ Kelola API / CLI",
++  "所有被 @ 唤醒的成员在首次进入或配置变更后自动增量同步此上下文，API / CLI 成员每轮自动携带。": "Anggota yang disebut menerima konteks ini saat pertama digunakan dan saat konteks berubah. Agen API dan CLI menerimanya di setiap giliran.",
++  "例如：项目采用 Tauri + Rust + TypeScript；核心约束是低内存；当前正在排查…": "Mis. Proyek ini menggunakan Tauri, Rust, dan TypeScript. Jaga penggunaan memori tetap rendah. Kami sedang menyelidiki…",
++  "/8000 字符 · 也可点消息「沉淀上下文」或顶部「沉淀本轮结论」": "/8000 karakter · Simpan konteks dari pesan atau putaran terbaru",
++  "暂未添加共享技能，可点击上方预设或下方自定义添加。": "Belum ada keterampilan bersama. Pilih preset atau tambahkan di bawah.",
++  "删除": "Hapus",
++  "编辑共享技能": "Edit keterampilan bersama",
++  "添加自定义技能": "Tambah keterampilan khusus",
++  "取消编辑": "Batal edit",
++  "更新技能": "Perbarui keterampilan",
++  "+ 添加技能": "+ Tambah keterampilan",
++  "预设：": "Preset:",
++  "技能名称（如：代码审查规范）": "Nama keterampilan (mis. Panduan tinjauan kode)",
++  "简短说明（选填）": "Deskripsi singkat (opsional)",
++  "输入注入给各 AI 成员的技能指令原文…": "Masukkan instruksi untuk dibagikan ke anggota AI…",
++  "无状态直连（每轮携带完整上下文）": "Chat langsung tanpa status (menyertakan semua konteks di setiap giliran)",
++  "已绑定专属会话 · {0}": "Percakapan tertaut · {0}",
++  "重置会话": "Atur ulang percakapan",
++  "首次发消息时自动创建专属会话（不污染日常聊天）": "Membuat percakapan terpisah saat Anda pertama kali mengirim pesan di sini.",
++  "成员分工（如：前端性能优化与交互评审）": "Peran anggota (mis. Tinjau performa frontend dan interaksi)",
++  "暂无成员": "Belum ada anggota",
++  "配置各成员专属分工指令，并可查看/重置网页成员绑定的群聊独立会话 URL。": "Atur peran setiap anggota dan lihat atau atur ulang percakapan web yang tertaut ke grup ini.",
++  "正在读取规则…": "Memuat aturan…",
++  "声明式网站适配器（内置 Muse / Hark 规则，可按需热覆盖选择器）与 Fetch/SSE 只读挂钩协同工作。": "Timpa selector situs untuk adaptor bawaan Muse dan Hark. Adaptor bekerja dengan hook Fetch dan SSE hanya-baca.",
++  "覆盖规则文件（保存即热生效，无需重编译）：": "Penggantian aturan berlaku saat disimpan:",
++  "可选：输入 JSON 数组覆盖内置规则，例如 [{\"id\":\"muse\",\"name\":\"Muse\",\"hostPatterns\":[\"muse.ai\"],\"composerSelectors\":[\"textarea\"]}]": "Array JSON opsional untuk penggantian aturan, mis. [{\"id\":\"muse\",\"name\":\"Muse\",\"hostPatterns\":[\"muse.ai\"],\"composerSelectors\":[\"textarea\"]}]",
++  "恢复内置默认": "Pulihkan bawaan",
++  "保存并热生效": "Simpan dan terapkan aturan",
++  "保存配置": "Simpan pengaturan",
++  "共享上下文 & 技能 · {0}": "Konteks dan keterampilan · {0}",
++  "共享技能 ({0})": "Keterampilan bersama ({0})",
++  "分工 &amp; 会话": "Peran & sesi",
++  "站点规则{0}": "Aturan situs{0}",
++  "暂未配置 API 或本地 CLI 成员，可点击下方预设或手动添加。": "Belum ada agen API atau CLI lokal. Pilih preset atau tambahkan manual.",
++  "单聊": "Chat",
++  "Base URL（例如 https://api.deepseek.com/v1 或 http://127.0.0.1:11434/v1）": "Base URL (mis. https://api.deepseek.com/v1 atau http://127.0.0.1:11434/v1)",
++  "API Key（本机 Ollama 可留空）": "API key (opsional untuk Ollama lokal)",
++  "模型名称（例如 gpt-4o / deepseek-chat / qwen2.5:14b）": "Nama model (mis. gpt-4o, deepseek-chat, atau qwen2.5:14b)",
++  "CLI 命令（例如 claude / codex / gemini）": "Perintah CLI (mis. claude, codex, atau gemini)",
++  "命令参数，空格分隔（例如 -p 或 exec {prompt}；无 {prompt} 时走 stdin）": "Argumen dipisah spasi (mis. -p atau exec {prompt}). Tanpa {prompt}, aplikasi menggunakan stdin.",
++  "工作目录（选填，例如 /Users/name/project）": "Direktori kerja (opsional, mis. /Users/name/project)",
++  "编辑成员": "Edit anggota",
++  "新增直连成员": "Tambah agen",
++  "更新成员": "Perbarui agen",
++  "+ 保存成员": "+ Simpan agen",
++  "API / 本地 CLI 混合成员": "Agen API dan CLI lokal",
++  "配置直连 OpenAI 兼容接口或本地 CLI（如 Claude Code / Codex），与网页端账号混编入同一个群聊。": "Hubungkan API yang kompatibel dengan OpenAI atau CLI lokal seperti Claude Code atau Codex untuk digunakan bersama akun web dalam grup chat.",
++  "快速填充：": "Preset:",
++  "群聊显示名称（如：Claude-Code / DeepSeek）": "Nama tampil di chat (mis. Claude Code atau DeepSeek)",
++  "删除群聊「{0}」": "Hapus grup “{0}”",
++  "将删除该群聊及本地群聊记录。各成员账号与原生网页历史不受影响。": "Ini menghapus grup dan riwayat chat lokalnya. Akun anggota dan riwayat chat web mereka tetap disimpan.",
++  "确认删除": "Konfirmasi penghapusan",
++  "测速中": "Menguji",
++  "受限": "Terbatas",
++  "限流": "Dibatasi laju",
++  "鉴权": "Autentikasi",
++  "超时": "Waktu habis",
++  "失败": "Gagal",
++  "订阅节点": "Langganan",
++  "手动节点": "Node manual",
++  "手动节点列表（HTTP / SOCKS5）": "Node manual (HTTP / SOCKS5)",
++  "按「{0}」入口真实测速": "Uji menggunakan {0}",
++  "测速中...": "Menguji...",
++  "测速": "Uji kecepatan",
++  "解析中...": "Mengurai...",
++  "拉取解析": "Ambil node",
++  "仅留可用": "Pertahankan node yang berfungsi",
++  "按延迟": "Berdasarkan latensi",
++  "无匹配「{0}」的节点": "Tidak ada node yang cocok dengan “{0}”",
++  "按地区/关键词过滤，如：美国|日本|新加坡": "Filter berdasarkan wilayah atau kata kunci, mis. US|Japan|Singapore",
++  "仅选匹配": "Pilih yang cocok",
++  "支持 vmess / vless / ss / trojan / hysteria2 / tuic / anytls。仅监听本机随机端口供绑定账号使用，不改系统代理。": "Mendukung VMess, VLESS, SS, Trojan, Hysteria2, TUIC, dan AnyTLS. Menggunakan port lokal acak untuk akun tertaut dan menjaga pengaturan proxy sistem tetap utuh.",
++  "粘贴机场订阅链接（Clash / Base64）或 vless:// / ss:// 节点链接": "Tempel URL langganan proxy (Clash / Base64) atau tautan vless:// atau ss://",
++  "暂无可绑定账号": "Tidak ada akun untuk ditautkan",
++  "已在账号设置中固定此节点": "Disematkan di pengaturan akun",
++  "固定:{0}": "Disematkan: {0}",
++  "删除此池": "Hapus pool",
++  "保存并应用": "Simpan dan terapkan",
++  "路由器代理池（多对多绑定）": "Pool proxy (dibagikan antar akun)",
++  "新建代理池": "Pool proxy baru",
++  "+ 新建池": "+ Pool baru",
++  "代理池名称": "Nama pool proxy",
++  "例如：美西住宅池": "Mis. Residensial AS Barat",
++  "联动默认时区（可选）": "Zona waktu bawaan untuk akun tertaut (opsional)",
++  "如 America/Los_Angeles（新绑定账号自动应用）": "Mis. America/Los_Angeles (diterapkan ke akun tertaut baru)",
++  "绕过系统 TUN 直连节点（避免与小火箭/Clash 双层代理）": "Lewati TUN sistem untuk menghindari proxy ganda dengan Shadowrocket atau Clash",
++  "开启 IPv6 双栈支持（允许节点与 DNS 解析 IPv6）": "Aktifkan dual-stack IPv6 (izinkan node IPv6 dan resolusi DNS)",
++  "动态轮换模式（按请求/连接自动换 IP，适配住宅动态代理；同代理保活不冲突）": "Mode rotasi dinamis (IP baru per permintaan/koneksi untuk proxy residensial; dikecualikan dari batas keep-alive proxy yang sama)",
