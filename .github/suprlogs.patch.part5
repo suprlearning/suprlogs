@@ -1,0 +1,945 @@
++  "HTTP 同步端点连通（远端尚无备份，可点击上传创建）": "Endpoint sinkronisasi HTTP dapat dijangkau (belum ada cadangan jarak jauh; klik unggah untuk membuatnya)",
++  "Cloudflare 槽位访问口令不匹配（401/403）": "Token akses slot Cloudflare tidak cocok (401/403)",
++  "Cloudflare 槽位尚无备份文件（404）": "Belum ada berkas cadangan di slot Cloudflare (404)",
++  "Cloudflare 槽位内容为空": "Isi slot Cloudflare kosong",
++  "Cloudflare 槽位体积超出限制": "Ukuran slot Cloudflare melebihi batas",
++  "同步包超过 Cloudflare Worker 大小上限": "Paket sinkronisasi melebihi batas ukuran Cloudflare Worker",
++  "GitHub Token 无效或缺少 gist 权限": "Token GitHub tidak valid atau tidak memiliki izin gist",
++  "GitHub Token 无效或已过期": "Token GitHub tidak valid atau sudah kedaluwarsa",
++  "GitHub 认证失败或缺少 gist 权限（401/403）": "Autentikasi GitHub gagal atau tidak memiliki izin gist (401/403)",
++  "GitHub Token 无效或无权读取该 Gist（401/403）": "Token GitHub tidak valid atau tidak berhak membaca Gist ini (401/403)",
++  "找不到指定的 GitHub Gist（404）": "Gist GitHub yang ditentukan tidak ditemukan (404)",
++  "找不到指定的 Gist ID（404），可留空以便上传时自动创建私有 Gist": "Gist ID yang ditentukan tidak ditemukan (404). Kosongkan agar Gist pribadi dibuat otomatis saat mengunggah",
++  "找不到指定的 Gist ID（404），请清空 Gist ID 以重新自动创建私有 Gist": "Gist ID yang ditentukan tidak ditemukan (404). Kosongkan Gist ID untuk membuat ulang Gist pribadi secara otomatis",
++  "尚未绑定 GitHub Gist ID，请先从源设备上传或填写已有 Gist ID": "Gist ID GitHub belum terikat. Unggah dulu dari perangkat sumber atau isi Gist ID yang sudah ada",
++  "尚未绑定 GitHub Gist ID，请先在源设备上传或填写 Gist ID": "Gist ID GitHub belum terikat. Unggah dulu dari perangkat sumber atau isi Gist ID yang sudah ada",
++  "请填写有效的 GitHub Token（需包含 gist 权限）": "Isi Token GitHub yang valid (harus mencakup izin gist)",
++  "请填写 GitHub Token（需具备 gist 权限）": "Isi Token GitHub (harus memiliki izin gist)",
++  "请填写 GitHub Token": "Isi Token GitHub",
++  "Cloudflare 槽位访问口令至少需要 8 个字符": "Token akses slot Cloudflare minimal 8 karakter",
++  "Cloudflare 槽位名仅支持 1~64 位字母、数字、下划线或连字符": "Nama slot Cloudflare hanya mendukung 1~64 karakter huruf, angka, garis bawah, atau tanda hubung",
++  "正在连接下载服务器...": "Menghubungkan ke server unduhan...",
++  "正在下载安装包...": "Mengunduh penginstal...",
++  "正在校验安装包完整性...": "Memverifikasi integritas penginstal...",
++  "安装包 SHA-256 校验失败，请重试": "Verifikasi SHA-256 penginstal gagal. Silakan coba lagi",
++  "更新包 SHA-256 校验失败，请重试": "Verifikasi SHA-256 paket pembaruan gagal. Silakan coba lagi",
++  "请先开启“允许安装未知来源应用”，开启后返回再次点击安装": "Aktifkan dulu \"Izinkan instal aplikasi dari sumber tidak dikenal\", lalu kembali dan klik Instal lagi",
++  "已调起系统安装器，请按提示完成覆盖更新": "Penginstal sistem telah dibuka. Ikuti petunjuk untuk menyelesaikan pembaruan timpa",
++  "已有更新任务正在进行中": "Sudah ada tugas pembaruan yang sedang berjalan",
++  "当前仓库尚未发布任何 GitHub Release 版本。": "Repositori saat ini belum merilis versi GitHub Release apa pun.",
++  "已下载更新包并打开文件": "Paket pembaruan telah diunduh dan berkasnya dibuka",
++  "已启动安装程序，正在退出并完成替换...": "Program penginstal telah dijalankan, keluar untuk menyelesaikan penggantian...",
++  "已在 Safari 打开新版 IPA 下载地址，下载后请通过自签工具覆盖安装": "Alamat unduhan IPA versi baru telah dibuka di Safari. Setelah mengunduh, instal timpa melalui alat sideload",
++  "已打开 DMG 镜像，请将应用拖入 Applications 完成覆盖安装": "Berkas DMG telah dibuka. Seret aplikasi ke Applications untuk menyelesaikan instalasi timpa",
++  "Cue 会话有效": "Sesi Cue aktif",
++  "Cue 用户登录态无效": "Status login pengguna Cue tidak valid",
++  "Cue 未找到可用 Agent 会话": "Tidak ditemukan sesi Agent Cue yang tersedia",
++  "Cue Agent 返回错误": "Agent Cue mengembalikan error",
++  "Cue 未返回有效回复": "Cue tidak mengembalikan balasan yang valid",
++  "ChatGPT Dot 鉴权已过期，请重新登录": "Autentikasi ChatGPT Dot sudah kedaluwarsa. Silakan masuk lagi",
++  "ChatGPT 当前未登录，请重新授权登录": "ChatGPT saat ini belum masuk. Silakan otorisasi dan masuk lagi",
++  "ChatGPT 触发风控验证，请切回网页端窗口手动完成验证": "ChatGPT memicu verifikasi keamanan. Beralihlah ke jendela tampilan web untuk menyelesaikannya secara manual",
++  "Hark 会话无效": "Sesi Hark tidak valid",
++  "Hark 未登录": "Hark belum masuk",
++  "Hark 登录已过期": "Login Hark sudah kedaluwarsa",
++  "Muse 会话未登录": "Sesi Muse belum masuk",
++  "Muse 登录已过期": "Login Muse sudah kedaluwarsa",
++  "Muse CVM 机密实例需走网页端": "Instans rahasia Muse CVM harus melalui tampilan web",
++  "Muse VM 暂未分配，回退 WebView": "VM Muse belum dialokasikan; kembali ke WebView",
++  "小豆登录态已失效，请重新登录或导入 Cookie": "Status login Xiaodou sudah tidak berlaku. Masuk lagi atau impor Cookie",
++  "小豆未返回有效文本内容": "Xiaodou tidak mengembalikan isi teks yang valid",
++  "小豆流式回复失败": "Balasan streaming Xiaodou gagal",
++  "缺少 Hark 登录 Cookie": "Cookie login Hark tidak ada",
++  "缺少小豆（豆包）登录 Cookie": "Cookie login Xiaodou (Doubao) tidak ada",
++  "所选代理池内没有可用节点（如已勾选订阅节点请先保存代理池）": "Tidak ada node yang tersedia di pool proxy terpilih (jika node langganan sudah dicentang, simpan dulu pool proxy-nya)",
++  "当前平台不支持内置 sing-box 二级链式代理测试": "Platform saat ini tidak mendukung pengujian proxy berantai tingkat kedua sing-box bawaan",
++  "仅账号管理页可以拉取云端同步": "Hanya halaman Pengelola Akun yang dapat menarik sinkronisasi cloud",
++  "仅账号管理页可以生成云同步配置二维码": "Hanya halaman Pengelola Akun yang dapat membuat kode QR konfigurasi sinkronisasi cloud",
++  "仅账号管理页可以导入云同步配置": "Hanya halaman Pengelola Akun yang dapat mengimpor konfigurasi sinkronisasi cloud",
++  "仅账号管理页可以保存云端同步配置": "Hanya halaman Pengelola Akun yang dapat menyimpan konfigurasi sinkronisasi cloud",
++  "仅账号管理页可以测试云端连接": "Hanya halaman Pengelola Akun yang dapat menguji koneksi cloud",
++  "仅账号管理页可以推送云端同步": "Hanya halaman Pengelola Akun yang dapat mengirim sinkronisasi cloud",
++  "仅账号管理页可以配置浏览器伴侣": "Hanya halaman Pengelola Akun yang dapat mengonfigurasi pendamping browser",
++  "仅账号管理页可以打开浏览器扩展目录": "Hanya halaman Pengelola Akun yang dapat membuka folder ekstensi browser",
++  "仅账号管理页可以预热账号": "Hanya halaman Pengelola Akun yang dapat melakukan pra-pemanasan akun",
++  "仅账号管理页可以批量切换轻量模式": "Hanya halaman Pengelola Akun yang dapat mengalihkan mode ringan secara massal",
++  "当前没有需要切换的账号": "Saat ini tidak ada akun yang perlu dialihkan",
++  "仅账号管理页可以读取媒体缓存": "Hanya halaman Pengelola Akun yang dapat membaca cache media",
++  "仅账号管理页可以保存附件": "Hanya halaman Pengelola Akun yang dapat menyimpan lampiran",
++  "仅账号管理页可以保存消息通道配置": "Hanya halaman Pengelola Akun yang dapat menyimpan konfigurasi saluran pesan",
++  "仅账号管理页可以删除消息通道": "Hanya halaman Pengelola Akun yang dapat menghapus saluran pesan",
++  "仅账号管理页可以查看消息通道状态": "Hanya halaman Pengelola Akun yang dapat melihat status saluran pesan",
++  "仅账号管理页可以发起微信扫码绑定": "Hanya halaman Pengelola Akun yang dapat memulai pengikatan WeChat dengan pemindaian QR",
++  "仅账号管理页可以轮询微信扫码状态": "Hanya halaman Pengelola Akun yang dapat melakukan polling status pemindaian QR WeChat",
++  "仅账号管理页可以保存笔记": "Hanya halaman Pengelola Akun yang dapat menyimpan catatan",
++  "仅账号管理页可以删除笔记": "Hanya halaman Pengelola Akun yang dapat menghapus catatan",
++  "仅账号管理页可以导出笔记": "Hanya halaman Pengelola Akun yang dapat mengekspor catatan",
++  "仅账号管理页可以切换 AI 笔记本权限": "Hanya halaman Pengelola Akun yang dapat mengalihkan izin buku catatan AI",
++  "仅账号管理页可以处理 AI 笔记请求": "Hanya halaman Pengelola Akun yang dapat menangani permintaan catatan AI",
++  "仅账号管理页可以撤销 AI 笔记操作": "Hanya halaman Pengelola Akun yang dapat membatalkan operasi catatan AI",
++  "仅账号管理页可以处理群聊授权": "Hanya halaman Pengelola Akun yang dapat menangani otorisasi grup",
++  "仅账号管理页可以查看浏览器伴侣状态": "Hanya halaman Pengelola Akun yang dapat melihat status pendamping browser",
++  "外部消息通道仅支持桌面端": "Saluran pesan eksternal hanya mendukung desktop",
++  "微信 iLink 通道仅支持桌面端": "Saluran WeChat iLink hanya mendukung desktop",
++  "浏览器伴侣仅支持桌面端": "Pendamping browser hanya mendukung desktop",
++  "无效的缓存文件名": "Nama berkas cache tidak valid",
++  "缓存媒体文件不存在": "Berkas media cache tidak ada",
++  "缓存文件体积过大，请使用保存功能到本地查看": "Ukuran berkas cache terlalu besar. Gunakan fitur simpan untuk melihatnya secara lokal",
++  "当前平台暂不支持保存到下载目录": "Platform saat ini belum mendukung penyimpanan ke folder Unduhan",
++  "缓存文件已被清理或不存在": "Berkas cache sudah dibersihkan atau tidak ada",
++  "仅账号管理页可以刷新代理会话": "Hanya halaman Pengelola Akun yang dapat merotasi sesi proxy",
++  "仅账号管理页可以登录自建同步服务": "Hanya halaman Pengelola Akun yang dapat masuk ke layanan sinkronisasi self-hosted",
++  "仅账号管理页可以查看已登录设备": "Hanya halaman Pengelola Akun yang dapat melihat perangkat yang sudah masuk",
++  "仅账号管理页可以踢出同步设备": "Hanya halaman Pengelola Akun yang dapat mengeluarkan perangkat sinkronisasi",
++  "仅账号管理页可以退出自建同步登录": "Hanya halaman Pengelola Akun yang dapat keluar dari login sinkronisasi self-hosted",
++  "仅账号管理页可以拉取实时消息": "Hanya halaman Pengelola Akun yang dapat menarik pesan real-time",
++  "请先登录或注册自建同步账号": "Silakan masuk atau daftar akun sinkronisasi self-hosted terlebih dahulu",
++  "请先登录自建同步账号": "Silakan masuk ke akun sinkronisasi self-hosted terlebih dahulu",
++  "自建同步地址格式无效": "Format alamat sinkronisasi self-hosted tidak valid",
++  "自建同步协议无效": "Protokol sinkronisasi self-hosted tidak valid",
++  "自建同步连接成功，已检测到远端加密快照": "Sinkronisasi self-hosted terhubung; snapshot terenkripsi jarak jauh ditemukan",
++  "自建同步连通（远端尚无快照，可点击上传或发送消息创建）": "Sinkronisasi self-hosted dapat dijangkau (belum ada snapshot jarak jauh; klik unggah atau kirim pesan untuk membuatnya)",
++  "自建同步服务账号连接成功": "Akun layanan sinkronisasi self-hosted terhubung",
++  "自建同步登录已失效，请重新登录": "Login sinkronisasi self-hosted sudah tidak berlaku. Silakan masuk lagi",
++  "自建同步服务未保存云端快照（404）": "Layanan sinkronisasi self-hosted belum menyimpan snapshot cloud (404)",
++  "自建同步快照内容为空": "Isi snapshot sinkronisasi self-hosted kosong",
++  "自建同步快照体积超出限制": "Ukuran snapshot sinkronisasi self-hosted melebihi batas",
++  "实时消息已是最新": "Pesan real-time sudah yang terbaru",
++  "已退出自建同步账号": "Sudah keluar dari akun sinkronisasi self-hosted",
++  "尚未配置自建同步加密口令": "Frasa sandi enkripsi sinkronisasi self-hosted belum dikonfigurasi",
++  "自建同步服务地址格式无效": "Format alamat layanan sinkronisasi self-hosted tidak valid",
++  "自建同步服务协议无效": "Protokol layanan sinkronisasi self-hosted tidak valid",
++  "访问令牌包含非法换行符": "Token akses mengandung karakter baris baru yang tidak diizinkan",
++  "用户名需为 3~64 个字符": "Nama pengguna harus 3~64 karakter",
++  "用户名仅支持字母、数字及 . _ - @": "Nama pengguna hanya mendukung huruf, angka, dan . _ - @",
++  "登录密码长度需为 6~256 个字符": "Panjang kata sandi login harus 6~256 karakter",
++  "密码长度需在 6~256 个字符之间": "Panjang kata sandi harus antara 6~256 karakter",
++  "注册失败": "Registrasi gagal",
++  "登录失败": "Login gagal",
++  "解析自建同步登录响应失败": "Gagal mengurai respons login sinkronisasi self-hosted",
++  "自建同步登录状态已失效，请重新登录": "Status login sinkronisasi self-hosted sudah tidak berlaku. Silakan masuk lagi",
++  "自建同步登录已失效或被下线，请重新登录": "Login sinkronisasi self-hosted sudah tidak berlaku atau telah dikeluarkan. Silakan masuk lagi",
++  "获取设备列表失败": "Gagal mengambil daftar perangkat",
++  "解析设备列表响应失败": "Gagal mengurai respons daftar perangkat",
++  "目标设备 ID 无效": "ID perangkat tujuan tidak valid",
++  "未找到目标设备": "Perangkat tujuan tidak ditemukan",
++  "下线设备失败": "Gagal mengeluarkan perangkat",
++  "自建同步服务不可达": "Layanan sinkronisasi self-hosted tidak dapat dijangkau",
++  "自建同步服务连通，尚未登录（当前开放注册，请先注册或登录账号）": "Layanan sinkronisasi self-hosted dapat dijangkau, belum masuk (registrasi saat ini terbuka; daftar atau masuk ke akun terlebih dahulu)",
++  "自建同步服务连通，尚未登录（请用已有账号密码登录）": "Layanan sinkronisasi self-hosted dapat dijangkau, belum masuk (masuklah dengan nama pengguna dan kata sandi akun yang sudah ada)",
++  "测试自建同步失败": "Gagal menguji sinkronisasi self-hosted",
++  "自建同步账号已就绪（尚无快照，上传后将自动同步）": "Akun sinkronisasi self-hosted sudah siap (belum ada snapshot; akan tersinkron otomatis setelah diunggah)",
++  "云端快照已被其他设备更新，请先拉取一次再上传": "Snapshot cloud telah diperbarui perangkat lain. Tarik dulu sekali sebelum mengunggah",
++  "云端快照已被其他设备更新，请先拉取合并后重试": "Snapshot cloud telah diperbarui perangkat lain. Tarik dan gabungkan dulu, lalu coba lagi",
++  "上传快照到自建服务失败": "Gagal mengunggah snapshot ke layanan self-hosted",
++  "从自建服务拉取快照失败": "Gagal menarik snapshot dari layanan self-hosted",
++  "解析自建服务快照失败": "Gagal mengurai snapshot layanan self-hosted",
++  "自建同步服务尚无云端快照": "Layanan sinkronisasi self-hosted belum memiliki snapshot cloud",
++  "推送增量事件失败": "Gagal mengirim event inkremental",
++  "拉取增量事件失败": "Gagal menarik event inkremental",
++  "解析自建服务增量事件失败": "Gagal mengurai event inkremental layanan self-hosted",
++  "同步附件 SHA-256 标识无效": "Penanda SHA-256 lampiran sinkronisasi tidak valid",
++  "上传加密附件失败": "Gagal mengunggah lampiran terenkripsi",
++  "云端暂未同步该附件（请先在原设备上传同步）": "Lampiran ini belum tersinkron ke cloud (unggah dan sinkronkan dulu dari perangkat asal)",
++  "下载加密附件失败": "Gagal mengunduh lampiran terenkripsi",
++  "同步附件哈希校验失败": "Verifikasi hash lampiran sinkronisasi gagal",
++  "注册邀请码无效": "Kode undangan registrasi tidak valid",
++  "服务端已关闭注册": "Server telah menutup registrasi",
++  "已存在管理员账号，服务端已自动关闭公开注册": "Sudah ada akun administrator; server telah menutup registrasi publik secara otomatis",
++  "用户名已存在": "Nama pengguna sudah ada",
++  "用户名或密码错误": "Nama pengguna atau kata sandi salah",
++  "缺少访问令牌": "Token akses tidak ada",
++  "登录令牌已失效或设备已被下线": "Token login sudah tidak berlaku atau perangkat telah dikeluarkan",
++  "快照密文不能为空": "Ciphertext snapshot tidak boleh kosong",
++  "快照体积超出服务端限制": "Ukuran snapshot melebihi batas server",
++  "事件列表不能为空": "Daftar event tidak boleh kosong",
++  "事件字段无效或超出大小限制": "Kolom event tidak valid atau melebihi batas ukuran",
++  "单次最多提交 200 条增量事件": "Sekali kirim maksimal 200 event inkremental",
++  "Blob 内容不能为空": "Isi Blob tidak boleh kosong",
++  "Blob 标识必须为 64 位小写十六进制 SHA-256": "Penanda Blob harus berupa SHA-256 heksadesimal huruf kecil 64 digit",
++  "Blob 超出体积限制": "Blob melebihi batas ukuran",
++  "内容 SHA-256 与路径不一致": "SHA-256 isi tidak cocok dengan path",
++  "未找到目标 Blob": "Blob tujuan tidak ditemukan",
++  "保存 Blob 失败": "Gagal menyimpan Blob",
++  "写入 Blob 失败": "Gagal menulis Blob",
++  "创建 Blob 目录失败": "Gagal membuat folder Blob",
++  "写入快照失败": "Gagal menulis snapshot",
++  "提交事件失败": "Gagal mengirim event",
++  "提交失败": "Pengiriman gagal",
++  "读取事件失败": "Gagal membaca event",
++  "读取请求体失败": "Gagal membaca isi permintaan",
++  "请求体积超出服务端限制": "Ukuran permintaan melebihi batas server",
++  "JSON 格式无效": "Format JSON tidak valid",
++  "JSON 解析失败": "Gagal mengurai JSON",
++  "未知接口路径": "Path endpoint tidak dikenal",
++  "服务内部繁忙": "Layanan sedang sibuk secara internal",
++  "服务繁忙": "Layanan sedang sibuk",
++  "数据库读取失败": "Gagal membaca basis data",
++  "事务开启失败": "Gagal memulai transaksi basis data",
++  "创建用户失败": "Gagal membuat pengguna",
++  "签发设备令牌失败": "Gagal menerbitkan token perangkat",
++  "查询失败": "Kueri gagal",
++  "查询设备失败": "Kueri perangkat gagal",
++  "Muse 审批 ID 格式无效": "Format ID persetujuan Muse tidak valid",
++  "网页会话收到新回复": "Sesi web menerima balasan baru",
++  "同步时上轮回复未完成": "Saat sinkronisasi, balasan sebelumnya belum selesai",
++  "初始化事件密钥派生失败": "Gagal menginisialisasi derivasi kunci event",
++  "初始化事件加密器失败": "Gagal menginisialisasi enkriptor event",
++  "加密增量事件失败": "Gagal mengenkripsi event inkremental",
++  "增量事件密文格式无效": "Format ciphertext event inkremental tidak valid",
++  "不支持的增量事件加密版本": "Versi enkripsi event inkremental tidak didukung",
++  "增量事件 salt 损坏": "Salt event inkremental rusak",
++  "增量事件 nonce 损坏": "Nonce event inkremental rusak",
++  "增量事件密文损坏": "Ciphertext event inkremental rusak",
++  "增量事件加密参数长度无效": "Panjang parameter enkripsi event inkremental tidak valid",
++  "初始化事件解密器失败": "Gagal menginisialisasi dekriptor event",
++  "同步口令不匹配或增量事件已损坏": "Frasa sandi sinkronisasi tidak cocok atau event inkremental telah rusak",
++  "解析增量事件内容失败": "Gagal mengurai isi event inkremental",
++  "附件内容为空": "Isi lampiran kosong",
++  "附件体积超出 14MB 同步上限": "Ukuran lampiran melebihi batas sinkronisasi 14MB",
++  "初始化附件加密器失败": "Gagal menginisialisasi enkriptor lampiran",
++  "加密附件失败": "Gagal mengenkripsi lampiran",
++  "同步附件密文格式无效": "Format ciphertext lampiran sinkronisasi tidak valid",
++  "不支持的同步附件加密版本": "Versi enkripsi lampiran sinkronisasi tidak didukung",
++  "同步附件 salt 损坏": "Salt lampiran sinkronisasi rusak",
++  "同步附件 nonce 损坏": "Nonce lampiran sinkronisasi rusak",
++  "同步附件密文损坏": "Ciphertext lampiran sinkronisasi rusak",
++  "同步附件加密参数长度无效": "Panjang parameter enkripsi lampiran sinkronisasi tidak valid",
++  "初始化附件解密器失败": "Gagal menginisialisasi dekriptor lampiran",
++  "同步口令不匹配或附件密文已损坏": "Frasa sandi sinkronisasi tidak cocok atau ciphertext lampiran telah rusak",
++  "绑定的代理池或指定节点不可用": "Pool proxy yang terikat atau node yang ditentukan tidak tersedia",
++  "无法打开目录选择器": "Tidak dapat membuka pemilih folder",
++  "下载目录路径包含不支持的字符": "Path folder unduhan mengandung karakter yang tidak didukung",
++  "仅账号管理页可以选择下载目录": "Hanya halaman Pengelola Akun yang dapat memilih folder unduhan",
++  "当前平台不支持选择下载目录": "Platform saat ini tidak mendukung pemilihan folder unduhan",
++  "订阅节点缺少本地端口": "Node langganan tidak memiliki port lokal",
++  "无法获取下载目录": "Tidak dapat memperoleh folder unduhan",
++  "等待页面预热连接后自动发送…": "Menunggu koneksi pra-pemanasan halaman, lalu akan terkirim otomatis…",
++  "等待页面就绪，正在重试发送…": "Menunggu halaman siap, mencoba mengirim ulang…",
++  "Dot 网页模式仅支持桌面端": "Mode web Dot hanya mendukung desktop",
++  "已在等待当前 Cue 账号的浏览器授权": "Sudah menunggu otorisasi browser untuk akun Cue saat ini",
++  "等待浏览器授权超过 10 分钟，请重新登录": "Menunggu otorisasi browser lebih dari 10 menit. Silakan masuk lagi",
++  "Hark 授权已失效，请返回登录页重试": "Otorisasi Hark sudah tidak berlaku. Kembali ke halaman login dan coba lagi",
++  "Hark 授权回调缺少有效凭据": "Callback otorisasi Hark tidak memiliki kredensial yang valid",
++  "Hark 登录回调校验失败，请重新登录": "Verifikasi callback login Hark gagal. Silakan masuk lagi",
++  "写入账号 Cookie 中断": "Penulisan Cookie akun terputus",
++  "写入账号 Cookie 超时": "Penulisan Cookie akun kehabisan waktu",
++  "读取账号 Cookie 失败": "Gagal membaca Cookie akun",
++  "读取账号 Cookie 中断": "Pembacaan Cookie akun terputus",
++  "读取账号 Cookie 超时": "Pembacaan Cookie akun kehabisan waktu",
++  "请至少开启「系统弹窗通知」或「提示音」中的一项": "Aktifkan setidaknya salah satu dari “Notifikasi popup sistem” atau “Suara peringatan”",
++  "拉取订阅超时，请检查网络连接或代理设置": "Mengambil langganan kehabisan waktu. Periksa koneksi jaringan atau pengaturan proxy",
++  "更新源尚未配置。Suprlogs 不会从上游仓库自动更新。": "Sumber pembaruan belum dikonfigurasi. Suprlogs tidak akan memperbarui otomatis dari repo upstream.",
++};
+diff --git a/src/main.ts b/src/main.ts
+index bac7d3bbeb1da0c89043c033145642eff9b8ad7a..aae114a9159a1aafe67074aa06c70c44f52625c7 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -475,7 +475,6 @@ type ModalMode =
+     }
+   | { kind: "update" }
+   | { kind: "community"; loading: boolean; data: CommunityQrInfo | null; error?: string }
+-  | { kind: "sponsor" }
+   | { kind: "cue-auth"; providerId?: ProviderId; uuid: string }
+   | {
+       kind: "custom-provider";
+@@ -1623,7 +1622,6 @@ const ICON_MORE_DOTS = `<svg width="17" height="17" viewBox="0 0 24 24" fill="cu
+ const ICON_CHEVRON_DOWN = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
+ const ICON_CHEVRON_RIGHT = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
+ const ICON_COMMUNITY = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v7h-6"/></svg>`;
+-const ICON_SPONSOR = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-9.2-8.5C1 9.1 2.7 5 6.5 5c2.2 0 4 1.2 5.5 3 1.5-1.8 3.3-3 5.5-3C21.3 5 23 9.1 21.2 12.5 19 16.5 12 21 12 21z"/></svg>`;
+ const ICON_WIN_MIN = `<svg width="10" height="10" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.4"><line x1="2" y1="6" x2="10" y2="6"/></svg>`;
+ const ICON_WIN_MAX = `<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2.5" y="2.5" width="7" height="7" rx="0.8"/></svg>`;
+ const ICON_WIN_CLOSE = `<svg width="10" height="10" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"/></svg>`;
+@@ -3254,7 +3252,7 @@ async function openCommunityModal(force = false): Promise<void> {
+ }
+ 
+ function renderAppLogoSvg(className: string): string {
+-  return `<svg class="${className}" viewBox="0 0 512 512" aria-label="叠号" role="img"><rect x="20" y="20" width="472" height="472" rx="112" fill="#1556E8"/><rect x="127" y="130" width="302" height="210" rx="36" fill="#65DED0"/><rect x="83" y="172" width="302" height="210" rx="36" fill="#F7FAFF"/><circle cx="234" cy="247" r="33" fill="#1556E8"/><path d="M 167 333 C 167 308 190 290 220 290 H 248 C 278 290 301 308 301 333 Q 301 342 292 342 H 176 Q 167 342 167 333 Z" fill="#1556E8"/></svg>`;
++  return `<svg class="${className}" viewBox="0 0 512 512" aria-label="Suprlogs" role="img"><rect x="20" y="20" width="472" height="472" rx="112" fill="#1556E8"/><rect x="127" y="130" width="302" height="210" rx="36" fill="#65DED0"/><rect x="83" y="172" width="302" height="210" rx="36" fill="#F7FAFF"/><circle cx="234" cy="247" r="33" fill="#1556E8"/><path d="M 167 333 C 167 308 190 290 220 290 H 248 C 278 290 301 308 301 333 Q 301 342 292 342 H 176 Q 167 342 167 333 Z" fill="#1556E8"/></svg>`;
+ }
+ 
+ function normalizeCloudProviderUi(provider?: CloudSyncProvider | null): "self_hosted" | "webdav" {
+@@ -3456,12 +3454,9 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
+                </button>`
+             : ""
+         }
+-        <button id="community-btn" class="wx-rail-util-btn" title="${tHtml("加入 AI 交流群 · QQ 1134249277")}" type="button">
++        <button id="community-btn" class="wx-rail-util-btn" title="${tHtml("关于 Suprlogs")}" type="button">
+           ${ICON_COMMUNITY}
+         </button>
+-        <button id="sponsor-btn" class="wx-rail-util-btn" title="${tHtml("Token 赞助 · 支持项目持续维护")}" type="button">
+-          ${ICON_SPONSOR}
+-        </button>
+         <button id="settings-btn" class="wx-rail-util-btn ${state.globalShortcutError || updateState.result?.hasUpdate ? "has-warn" : ""}" title="${state.globalShortcutError ? escapeHtml(state.globalShortcutError) : t("设置与外观")}" type="button">
+           ${ICON_SETTINGS}
+           ${state.globalShortcutError || updateState.result?.hasUpdate ? `<span class="warn-dot" aria-hidden="true"></span>` : ""}
+@@ -3490,7 +3485,7 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
+     <header class="glass-topbar" data-wx-drag="1">
+       <div class="glass-topbar-left" data-wx-drag="1">
+         ${renderAppLogoSvg("glass-topbar-brand-img")}
+-        <span class="glass-topbar-title">${tHtml("叠号")}</span>
++        <span class="glass-topbar-title">${tHtml("Suprlogs")}</span>
+         <button class="glass-icon-pill ${desktopSidebarLayout.listVisible ? "active" : ""}" data-toggle-desktop-pane="list" title="${desktopSidebarLayout.listVisible ? t("收起左侧列表") : t("展开左侧列表")}" type="button">
+           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="10" y1="3" x2="10" y2="21"/></svg>
+         </button>
+@@ -6252,7 +6247,7 @@ function renderUpdateModal(): string {
+         ${bodyHtml}
+         <div class="modal-footer">
+           <button id="modal-cancel-btn" class="btn" type="button" ${updateState.installing ? "disabled" : ""}>${tHtml("关闭")}</button>
+-          <button id="update-community-btn" class="btn" type="button">${tHtml("交流群")}</button>
++          <button id="update-community-btn" class="btn" type="button">${tHtml("关于 Suprlogs")}</button>
+           ${pageBtn}
+           ${primaryBtn}
+         </div>
+@@ -6302,74 +6297,17 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
+   }
+   if (modal.kind === "community") {
+     const info = modal.data;
+-    const qqQrSrc = info?.qrDataUrl || "/community-qr.jpg";
+-    const wechatQrSrc = info?.wechatQrDataUrl || "/community-wechat-qr.jpg";
+-    const groupNumber = info?.wechatId || "1134249277";
+-    const telegramUrl = info?.telegramUrl || "https://t.me/+MvesIGdQFGxiODk9";
+-    const qrBody = modal.loading
+-      ? `<div class="community-qr-placeholder"><div class="community-spinner"></div><span>${tHtml("正在获取最新交流群二维码…")}</span></div>`
+-      : `
+-        <div class="community-qr-grid">
+-          <div class="community-qr-item">
+-            <div class="community-qr-label">${tHtml("QQ 交流群")}</div>
+-            <div class="community-qr-frame"><img src="${escapeHtml(qqQrSrc)}" alt="${tHtml("QQ交流群二维码")}" class="community-qr-img" /></div>
+-          </div>
+-          <div class="community-qr-item">
+-            <div class="community-qr-label">${tHtml("微信交流群")}</div>
+-            <div class="community-qr-frame"><img src="${escapeHtml(wechatQrSrc)}" alt="${tHtml("微信交流群二维码")}" class="community-qr-img" /></div>
+-          </div>
+-        </div>
+-      `;
+-
+     return `
+       <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
+         <div class="modal-card community-modal-card">
+-          <div class="modal-title">${escapeHtml(t(info?.title || "加入「叠号」AI交流群"))}</div>
+-          <div class="modal-desc">${escapeHtml(t(info?.subtitle || "问题反馈 · 许愿新 AI 平台适配 · 交流多账号玩法"))}</div>
+-          <div class="community-qr-stage">${qrBody}</div>
+-          <div class="community-tip-box">${escapeHtml(t(info?.groupTip || "可扫码加入 QQ 群（群号 1134249277）或微信群，也可直接加入 Telegram 群组。"))}</div>
+-          <div class="community-wechat-row">
+-            <span>${tHtml("QQ 群号：")}<code>${escapeHtml(groupNumber)}</code></span>
+-            <button id="community-copy-wechat-btn" class="btn mini-test-btn" data-copy-wechat="${escapeHtml(groupNumber)}" type="button">${tHtml("复制群号")}</button>
+-          </div>
+-          <div class="community-wechat-row">
+-            <span>${tHtml("Telegram 群组：")}</span>
+-            <button id="community-open-telegram-btn" class="btn mini-test-btn" data-telegram-url="${escapeHtml(telegramUrl)}" type="button">${tHtml("打开 Telegram 群")}</button>
+-            <button id="community-copy-telegram-btn" class="btn mini-test-btn" data-copy-telegram="${escapeHtml(telegramUrl)}" type="button">${tHtml("复制链接")}</button>
+-          </div>
+-          ${info?.updatedAt ? `<div class="modal-hint">${tHtml("更新时间：{0}", escapeHtml(info.updatedAt))}</div>` : ""}
++          <div class="modal-title">${escapeHtml(t(info?.title || "关于 Suprlogs"))}</div>
++          <div class="modal-desc">${escapeHtml(t(info?.subtitle || "Suprlogs 是 Multi-Agent Account Manager 的印度尼西亚语本地化分支，原作者为 ldjx7。"))}</div>
++          <div class="community-tip-box">${escapeHtml(t(info?.groupTip || "Suprlogs 与原作者及任何 AI 平台均无隶属、赞助或背书关系。"))}</div>
++          <div class="modal-hint">${tHtml("原作者 ldjx7 · Apache-2.0")}</div>
++          ${modal.error ? `<div class="update-error-box" role="alert">${escapeHtml(tBackend(modal.error))}</div>` : ""}
+           <div class="modal-footer">
+             <button id="modal-cancel-btn" class="btn" type="button">${tHtml("关闭")}</button>
+-            <button id="community-open-github-btn" class="btn" data-github-url="${escapeHtml(info?.githubUrl || "https://github.com/ldjx7/multi-agent-account-manager/discussions")}" type="button">${tHtml("GitHub 讨论区")}</button>
+-            <button id="community-refresh-btn" class="btn primary" type="button" ${modal.loading ? "disabled" : ""}>${modal.loading ? t("刷新中...") : t("刷新二维码")}</button>
+-          </div>
+-        </div>
+-      </div>
+-    `;
+-  }
+-  if (modal.kind === "sponsor") {
+-    return `
+-      <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
+-        <div class="modal-card sponsor-modal-card">
+-          <div class="modal-title">${tHtml("Token 赞助")}</div>
+-          <div class="modal-desc">${tHtml("如果「叠号」帮你省下了时间，欢迎赞助一点 AI Token 续命 ☕")}</div>
+-          <div class="sponsor-qr-grid">
+-            <div class="community-qr-item">
+-              <div class="community-qr-label">${tHtml("微信支付")}</div>
+-              <div class="community-qr-frame"><img src="/sponsor-wechat.jpg" alt="${tHtml("微信支付二维码")}" class="sponsor-qr-img" /></div>
+-            </div>
+-            <div class="community-qr-item">
+-              <div class="community-qr-label">${tHtml("支付宝")}</div>
+-              <div class="community-qr-frame"><img src="/sponsor-alipay.jpg" alt="${tHtml("支付宝二维码")}" class="sponsor-qr-img" /></div>
+-            </div>
+-            <div class="community-qr-item">
+-              <div class="community-qr-label">${tHtml("币安支付")}</div>
+-              <div class="community-qr-frame"><img src="/sponsor-binance.png" alt="${tHtml("币安支付二维码")}" class="sponsor-qr-img" /></div>
+-            </div>
+-          </div>
+-          <div class="community-tip-box">${tHtml("开源免费、纯属自愿，感谢每一份支持！")}</div>
+-          <div class="modal-footer">
+-            <button id="modal-cancel-btn" class="btn primary" type="button">${tHtml("关闭")}</button>
++            <button id="community-open-github-btn" class="btn primary" data-github-url="${escapeHtml(info?.githubUrl || "https://github.com/ldjx7/multi-agent-account-manager")}" type="button">${tHtml("原作者仓库")}</button>
+           </div>
+         </div>
+       </div>
+@@ -6667,7 +6605,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
+             <div class="sync-section-title">${tHtml("WebDAV 私有云配置")}</div>
+             <div class="modal-hint">${tHtml("支持坚果云、Nextcloud、AList / OpenList、NAS 等标准 WebDAV，所有数据均在本机 AES-256-GCM 端到端加密后上传。")}</div>
+             ${providerTabsHtml}
+-            <input id="sync-webdav-url" class="modal-input" maxlength="512" placeholder="${tHtml("WebDAV 地址（如 https://dav.jianguoyun.com/dav/diehao/）")}" value="${escapeHtml(modal.webdavUrlDraft)}" autocomplete="off" spellcheck="false" ${busyAny ? "disabled" : ""} />
++            <input id="sync-webdav-url" class="modal-input" maxlength="512" placeholder="${tHtml("WebDAV 地址（如 https://dav.jianguoyun.com/dav/suprlogs/）")}" value="${escapeHtml(modal.webdavUrlDraft)}" autocomplete="off" spellcheck="false" ${busyAny ? "disabled" : ""} />
+             <div class="sync-inline-row">
+               <input id="sync-webdav-user" class="modal-input" maxlength="128" placeholder="${tHtml("用户名 / 邮箱")}" value="${escapeHtml(modal.webdavUserDraft)}" autocomplete="off" spellcheck="false" ${busyAny ? "disabled" : ""} />
+               <input id="sync-webdav-pass" class="modal-input" type="password" maxlength="256" placeholder="${tHtml("应用密码")}" value="${escapeHtml(modal.webdavPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
+@@ -6850,8 +6788,9 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
+       <label class="setting-row" for="modal-language-select">
+         <span class="setting-label">${tHtml("界面语言")}</span>
+         <select id="modal-language-select" class="modal-input setting-select">
+-          <option value="zh-CN" lang="zh-CN" ${getLanguage() === "zh-CN" ? "selected" : ""}>简体中文</option>
++          <option value="id" lang="id" ${getLanguage() === "id" ? "selected" : ""}>Bahasa Indonesia</option>
+           <option value="en" lang="en" ${getLanguage() === "en" ? "selected" : ""}>English</option>
++          <option value="zh-CN" lang="zh-CN" ${getLanguage() === "zh-CN" ? "selected" : ""}>简体中文</option>
+         </select>
+       </label>
+       <div class="appearance-section">
+@@ -7258,13 +7197,9 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
+                   )
+                   .join("")}
+                 <div class="settings-nav-footer">
+-                  <button id="settings-community-btn" class="settings-nav-link" type="button" title="${tHtml("QQ 群 1134249277 · 微信群 · Telegram 群")}">
++                  <button id="settings-community-btn" class="settings-nav-link" type="button" title="${tHtml("原作者 ldjx7 · Apache-2.0")}">
+                     <span class="settings-nav-link-icon">${ICON_COMMUNITY}</span>
+-                    <span>${tHtml("AI 交流群")}</span>
+-                  </button>
+-                  <button id="settings-sponsor-btn" class="settings-nav-link" type="button" title="${tHtml("微信支付 · 支付宝 · 币安支付")}">
+-                    <span class="settings-nav-link-icon">${ICON_SPONSOR}</span>
+-                    <span>${tHtml("Token 赞助")}</span>
++                    <span>${tHtml("关于 Suprlogs")}</span>
+                   </button>
+                   <button id="settings-update-btn" class="settings-nav-link" type="button">
+                     <span class="settings-nav-link-icon">${ICON_UPDATE}</span>
+@@ -7942,7 +7877,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
+     const computerTabHtml = `
+       <label class="modal-check-row">
+         <input id="cu-enabled-checkbox" class="setting-checkbox" type="checkbox" ${bModal.cuEnabledDraft ? "checked" : ""} ${saving ? "disabled" : ""} />
+-        <span>${tHtml("允许叠号中的 AI 助手控制当前电脑（Muse / Hark / Cue / 内置大脑均可用，无需强制配置大脑）")}</span>
++        <span>${tHtml("允许Suprlogs中的 AI 助手控制当前电脑（Muse / Hark / Cue / 内置大脑均可用，无需强制配置大脑）")}</span>
+       </label>
+       <label class="modal-check-row">
+         <input id="cu-remote-control-checkbox" class="setting-checkbox" type="checkbox" ${bModal.cuAllowRemoteControlDraft ? "checked" : ""} ${saving ? "disabled" : ""} />
+@@ -8019,7 +7954,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
+     const mcpTabHtml = `
+       <div class="mcp-section-box">
+         <div class="mcp-section-head">
+-          <span class="mcp-section-title">${tHtml("本地 MCP Server（开放叠号能力给 Claude Code / Codex）")}</span>
++          <span class="mcp-section-title">${tHtml("本地 MCP Server（开放Suprlogs能力给 Claude Code / Codex）")}</span>
+           <span class="cu-perm-pill ${localMcpSt?.running ? "ok" : "warn"}">${localMcpSt?.running ? tHtml("运行中") : tHtml("未启动")}</span>
+         </div>
+         <label class="modal-check-row">
+@@ -8097,7 +8032,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
+       <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
+         <div class="modal-card brain-modal-card">
+           <div class="modal-title">${tHtml("内置大脑")}</div>
+-          <div class="modal-desc">${tHtml("为叠号配置唯一的主大模型（支持视觉识图与控制电脑），可用于单聊与群聊协作。")}</div>
++          <div class="modal-desc">${tHtml("为Suprlogs配置唯一的主大模型（支持视觉识图与控制电脑），可用于单聊与群聊协作。")}</div>
+           ${
+             isDesktop
+               ? `
+@@ -9151,7 +9086,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
+       { label: t("打开外观与毛玻璃设置"), tag: t("设置"), action: "open-appearance" },
+       { label: t("切换浅色 / 深色主题"), tag: t("主题"), action: "cycle-theme" },
+       { label: t("加入 AI 交流群"), tag: t("社区"), action: "open-community" },
+-      { label: t("Token 赞助支持"), tag: t("赞赏"), action: "open-sponsor" },
+     ];
+     for (const qc of quickCmds) {
+       if (!q || qc.label.toLowerCase().includes(q)) {
+@@ -9804,7 +9738,7 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
+ 
+   return `
+     <div class="mobile-im-header wx-mob-header">
+-      <div class="mobile-im-title">${tHtml("叠号")}</div>
++      <div class="mobile-im-title">${tHtml("Suprlogs")}</div>
+       <div class="mobile-im-header-actions">
+         <button id="mobile-chat-sort-toggle-btn" class="ghost-icon-btn mobile-sort-btn ${desktopChatSortMode === "recent" ? "active" : ""}" data-chat-sort-toggle="1" type="button" title="${desktopChatSortMode === "recent" ? tHtml("当前：新消息置前（点击切回固定顺序）") : tHtml("当前：固定顺序，可拖动排序（点击切为新消息置前）")}" aria-label="${tHtml("消息列表排序")}">${ICON_SORT}<span>${desktopChatSortMode === "recent" ? tHtml("最近") : tHtml("固定")}</span></button>
+         <button id="mobile-quick-menu-btn" class="ghost-icon-btn mobile-plus-btn" type="button" title="${tHtml("快捷菜单")}" aria-label="${tHtml("快捷菜单")}">${ICON_PLUS}</button>
+@@ -10051,7 +9985,7 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
+         <div class="me-profile-card">
+           ${renderAppLogoSvg("me-profile-logo")}
+           <div class="me-profile-meta">
+-            <div class="me-profile-name">${tHtml("叠号")}</div>
++            <div class="me-profile-name">${tHtml("Suprlogs")}</div>
+             <div class="me-profile-sub">${tHtml("{0} 个账号 · {1} 个群聊 · {2} 个 API/CLI", state.accounts.length, state.groupChats.length, extCount)}</div>
+           </div>
+         </div>
+@@ -10189,16 +10123,8 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
+           <button id="community-btn" class="me-cell" type="button">
+             <span class="me-cell-icon">${ICON_COMMUNITY}</span>
+             <span class="me-cell-main">
+-              <span class="me-cell-label">${tHtml("AI 交流群")}</span>
+-              <span class="me-cell-sub">${tHtml("QQ 群 1134249277 · 微信群 · Telegram 群")}</span>
+-            </span>
+-            <span class="me-cell-arrow">›</span>
+-          </button>
+-          <button id="sponsor-btn" class="me-cell" type="button">
+-            <span class="me-cell-icon">${ICON_SPONSOR}</span>
+-            <span class="me-cell-main">
+-              <span class="me-cell-label">${tHtml("Token 赞助")}</span>
+-              <span class="me-cell-sub">${tHtml("微信支付 · 支付宝 · 币安支付")}</span>
++              <span class="me-cell-label">${tHtml("关于 Suprlogs")}</span>
++              <span class="me-cell-sub">${tHtml("原作者 ldjx7 · Apache-2.0")}</span>
+             </span>
+             <span class="me-cell-arrow">›</span>
+           </button>
+@@ -10915,7 +10841,7 @@ function renderExternalDirectStageCard(
+       : `${ext.command} ${ext.args.join(" ")}`.trim();
+   const limitBannerHtml = remoteSt.isRemote
+     ? !remoteSt.online
+-      ? `<div class="wx-limit-banner warn">${tHtml("目标电脑「{0}」当前离线，请保持电脑端叠号运行并连接自建实时同步。", escapeHtml(remoteSt.hostName))}</div>`
++      ? `<div class="wx-limit-banner warn">${tHtml("目标电脑「{0}」当前离线，请保持电脑端Suprlogs运行并连接自建实时同步。", escapeHtml(remoteSt.hostName))}</div>`
+       : !remoteSt.remoteControlEnabled
+         ? `<div class="wx-limit-banner warn">${tHtml("目标电脑「{0}」未开启「允许远程控制」，请在电脑端 内置大脑 → 电脑控制 中勾选。", escapeHtml(remoteSt.hostName))}</div>`
+         : ""
+@@ -11426,7 +11352,7 @@ function renderRightStage(state: ManagerSnapshot, provider: ProviderInfo): strin
+                 <div class="stage-logo-tile">${renderProviderLogo(provider)}</div>
+               </div>
+               <div class="placeholder-title">${tHtml("正在等待系统浏览器完成 Google 授权…")}</div>
+-              <div class="placeholder-desc">${tHtml("请在默认浏览器中选择 Google 账号并确认返回「叠号」，授权完成后将自动接入原生协议单聊。")}</div>
++              <div class="placeholder-desc">${tHtml("请在默认浏览器中选择 Google 账号并确认返回「Suprlogs」，授权完成后将自动接入原生协议单聊。")}</div>
+               <div class="progress-track"><div class="progress-bar"></div></div>
+               ${cueStageError ? `<div class="update-error-box" role="alert">${escapeHtml(tBackend(cueStageError))}</div>` : ""}
+               <div class="cue-stage-actions">
+@@ -11470,7 +11396,7 @@ function renderRightStage(state: ManagerSnapshot, provider: ProviderInfo): strin
+               <div class="stage-logo-tile">${renderProviderLogo(provider)}</div>
+             </div>
+             <div class="placeholder-title">${tHtml("正在等待系统浏览器完成授权…")}</div>
+-            <div class="placeholder-desc">${tHtml("请在默认浏览器中选择登录账号，授权完成后将自动同步会话并返回「叠号」。")}</div>
++            <div class="placeholder-desc">${tHtml("请在默认浏览器中选择登录账号，授权完成后将自动同步会话并返回「Suprlogs」。")}</div>
+             <div class="progress-track"><div class="progress-bar"></div></div>
+             ${harkStageError ? `<div class="update-error-box" role="alert">${escapeHtml(tBackend(harkStageError))}</div>` : ""}
+             <div class="cue-stage-actions">
+@@ -14482,19 +14408,11 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
+     void openCommunityModal(false);
+   });
+ 
+-  document.querySelector("#sponsor-btn")?.addEventListener("click", () => {
+-    if (modal.kind !== "none") return;
+-    void setModal({ kind: "sponsor" });
+-  });
+ 
+   document.querySelector("#settings-community-btn")?.addEventListener("click", () => {
+     void openCommunityModal(false);
+   });
+ 
+-  document.querySelector("#settings-sponsor-btn")?.addEventListener("click", () => {
+-    void setModal({ kind: "sponsor" });
+-  });
+-
+   document.querySelector("#settings-update-btn")?.addEventListener("click", async () => {
+     await setModal({ kind: "update" });
+     const stale =
+@@ -14509,29 +14427,9 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
+     void openCommunityModal(false);
+   });
+ 
+-  document.querySelector("#community-refresh-btn")?.addEventListener("click", () => {
+-    if (modal.kind === "community" && !modal.loading) {
+-      void openCommunityModal(true);
+-    }
+-  });
+ 
+-  document.querySelector("#community-copy-wechat-btn")?.addEventListener("click", (ev) => {
+-    const btn = ev.currentTarget as HTMLButtonElement;
+-    const wechatId = btn.dataset.copyWechat ?? "";
+-    void copyTextWithFlash(wechatId, btn, t("已复制群号"));
+-  });
+ 
+-  document.querySelector("#community-copy-telegram-btn")?.addEventListener("click", (ev) => {
+-    const btn = ev.currentTarget as HTMLButtonElement;
+-    const telegramUrl = btn.dataset.copyTelegram ?? "";
+-    void copyTextWithFlash(telegramUrl, btn, t("已复制链接"));
+-  });
+ 
+-  document.querySelector("#community-open-telegram-btn")?.addEventListener("click", async (ev) => {
+-    const url = (ev.currentTarget as HTMLButtonElement).dataset.telegramUrl;
+-    if (!url) return;
+-    await invoke("open_external_url", { url }).catch(() => {});
+-  });
+ 
+   document.querySelector("#community-open-github-btn")?.addEventListener("click", async (ev) => {
+     const url = (ev.currentTarget as HTMLButtonElement).dataset.githubUrl;
+@@ -15681,7 +15579,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
+           {
+             label: t("全体成员"),
+             sub: t("向全部有效成员转发"),
+-            insert: getLanguage() === "en" ? "all" : "全体成员",
++            insert: getLanguage() === "zh-CN" ? "全体成员" : "all",
+           },
+           ...groupByMemberCategory(
+             state,
+@@ -16079,7 +15977,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
+ 
+   document.querySelector<HTMLSelectElement>("#modal-language-select")?.addEventListener("change", (event) => {
+     const value = (event.currentTarget as HTMLSelectElement).value;
+-    if (value !== "zh-CN" && value !== "en") return;
++    if (value !== "id" && value !== "zh-CN" && value !== "en") return;
+     setLanguage(value);
+     void syncNativeLanguage();
+     rerenderPreservingScroll();
+@@ -21892,8 +21790,6 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
+         cycleThemeMode();
+       } else if (act === "open-community") {
+         await openCommunityModal(false);
+-      } else if (act === "open-sponsor") {
+-        await setModal({ kind: "sponsor" });
+       } else if (act && snapshot && !isMobilePlatform(snapshot.platform)) {
+         const extCtx = buildDesktopExtensionContext(snapshot);
+         for (const ext of getDesktopExtensions()) {
+@@ -22720,7 +22616,7 @@ function renderImChannelsSettingsCard(
+           })
+           .join("")}
+       </div>`
+-    : `<div class="modal-hint">${tHtml("暂未配置外部消息通道。接入后可在微信或 QQ 里直接给叠号群聊或单聊账号发指令并接收回复。")}</div>`;
++    : `<div class="modal-hint">${tHtml("暂未配置外部消息通道。接入后可在微信或 QQ 里直接给Suprlogs群聊或单聊账号发指令并接收回复。")}</div>`;
+ 
+   const ed = m.imEditing;
+   const editorHtml = ed
+diff --git a/website/.assetsignore b/website/.assetsignore
+deleted file mode 100644
+index 82aac5b6d68f8ae6f6303a3ceb6b1f4a269622cf..0000000000000000000000000000000000000000
+--- a/website/.assetsignore
++++ /dev/null
+@@ -1,4 +0,0 @@
+-wrangler.jsonc
+-.assetsignore
+-.wrangler
+-.DS_Store
+diff --git a/website/app.js b/website/app.js
+deleted file mode 100644
+index 6118cf40fc9dc0db6e76e8c375dfd0e635cab052..0000000000000000000000000000000000000000
+--- a/website/app.js
++++ /dev/null
+@@ -1,707 +0,0 @@
+-(() => {
+-  const REPO = "ldjx7/multi-agent-account-manager";
+-  const RELEASE_BASE = `https://github.com/${REPO}/releases/latest/download/`;
+-
+-  const OS_DOWNLOADS = {
+-    macos: {
+-      file: "account-manager-macos-universal.dmg",
+-      zh: "下载 macOS 版",
+-      en: "Download for macOS",
+-    },
+-    windows: {
+-      file: "account-manager-windows-x64-setup.exe",
+-      zh: "下载 Windows 版",
+-      en: "Download for Windows",
+-    },
+-    android: {
+-      file: "account-manager-android-universal-release.apk",
+-      zh: "下载 Android APK",
+-      en: "Download Android APK",
+-    },
+-    ios: {
+-      file: "account-manager-ios-unsigned.ipa",
+-      zh: "下载 iOS IPA",
+-      en: "Download iOS IPA",
+-    },
+-  };
+-
+-  const SHOWCASE_DATA = {
+-    group: {
+-      image: "./assets/desktop-group-chat.png",
+-      tag: "GROUP ORCHESTRATION",
+-      zh: {
+-        alt: "多 AI 群聊编排界面预览",
+-        title: "把多个平台 AI 拉进同一个群，分工协作",
+-        desc: "支持并行讨论、评审流、A2A 接力与指挥官派活（1–3 轮）四种协作模式。通过 @成员、@渠道、@全体精准点名，混编网页、协议直连、内置大脑与外部 API/CLI，附带多页 PDF 在线渲染与富媒体预览。",
+-        points: [
+-          "按渠道自动挑选剩余额度最高账号，失败自动冷却切换",
+-          "共享上下文、技能（Skills）、沉淀本轮结论与新话题隔离",
+-          "自定义服务平台与群聊列表排序，支持拖拽上传附件",
+-        ],
+-      },
+-      en: {
+-        alt: "Multi-AI group chat orchestration preview",
+-        title: "Bring AI assistants from different platforms into one group",
+-        desc: "Supports Parallel, Review Pipeline, A2A Relay, and Commander Delegation (1–3 rounds). Mention @member, @channel, or @all across web, protocol, built-in brain, and external API/CLI agents with inline PDF & media previews.",
+-        points: [
+-          "Auto-selects highest-quota account per channel with failure cooldown failover",
+-          "Shared context, reusable Skills, round summaries, and clean topic isolation",
+-          "Custom provider & group ordering plus drag-and-drop file uploads",
+-        ],
+-      },
+-    },
+-    overview: {
+-      image: "./assets/desktop-v05-overview.png",
+-      tag: "ISOLATED ACCOUNTS & QUOTA",
+-      zh: {
+-        alt: "账号总览与额度监控界面预览",
+-        title: "多账号原生隔离，额度状态一眼看清",
+-        desc: "每个账号绑定系统级独立存储容器，支持一键协议登录、会话保活与实时额度监控。当主号额度耗尽或限流时自动切到次高额度账号，工作流永不中断。",
+-        points: [
+-          "支持协议直连与内嵌 WebView 自由切换，兼顾轻量与完整网页能力",
+-          "实时查看各账号剩余额度与登录态，支持手动/定时自动刷新",
+-          "支持导入导出会话与自定义文件下载目录",
+-        ],
+-      },
+-      en: {
+-        alt: "Accounts overview and quota dashboard preview",
+-        title: "Native per-account isolation with live quota visibility",
+-        desc: "Every account runs in its own OS-native storage container with one-click login, session keep-alive, and live quota monitoring. Automatically switches to the next healthy account on exhaustion.",
+-        points: [
+-          "Switch seamlessly between lightweight protocol messaging and embedded WebView",
+-          "Track live remaining quotas and login health with scheduled refresh",
+-          "Session export/import and custom download directory support",
+-        ],
+-      },
+-    },
+-    proxy: {
+-      image: "./assets/desktop-v05-proxy-pool.png",
+-      tag: "CROSS-PLATFORM PROXY POOL",
+-      zh: {
+-        alt: "四端代理池与单账号独立 IP 界面预览",
+-        title: "macOS / Windows / iOS / Android 全端代理池",
+-        desc: "四端均内置原生 sing-box 核心，支持机场订阅导入、手动 HTTP / HTTPS / SOCKS5 节点、全局前置线路链式代理与 IPv6 开关，轻松做到每个账号独立出口 IP。",
+-        points: [
+-          "支持 Resin {account}/{session}/{rand} 模板，触发风控一键换 IP",
+-          "桌面端支持绕过系统 TUN，避免与全局代理工具冲突",
+-          "代理池配置支持端到端加密云同步，多设备统一网络策略",
+-        ],
+-      },
+-      en: {
+-        alt: "Cross-platform proxy pool preview",
+-        title: "Embedded sing-box proxy pool across desktop and mobile",
+-        desc: "Native sing-box on macOS, Windows, iOS, and Android. Import Clash/Base64 subscriptions, add HTTP/HTTPS/SOCKS5 nodes, chain global pre-proxies, and toggle IPv6 per account.",
+-        points: [
+-          "Resin {account}/{session}/{rand} templates with one-click IP rotation",
+-          "Desktop bypass-TUN option to avoid conflicts with system VPN tools",
+-          "Sync proxy pools across devices via end-to-end encrypted sync",
+-        ],
+-      },
+-    },
+-    roles: {
+-      image: "./assets/desktop-v05-cue-roles.png",
+-      tag: "MULTI-ROLE ISOLATION",
+-      zh: {
+-        alt: "Cue 多角色与独立会话界面预览",
+-        title: "单账号多角色分工，技能与知识按需装配",
+-        desc: "为同一服务下的不同助手配置独立人设、专用技能（Skills）与隔离上下文，既能单独专注对话，也能直接拉进多 AI 群聊承担评审、执行或调度职责。",
+-        points: [
+-          "独立历史会话与媒体文件持久化，随时追溯生成产物",
+-          "支持对接外部 MCP 工具与本地电脑操控能力",
+-          "内置 AI 可读写 Markdown 全局笔记本，跨会话沉淀长期记忆",
+-        ],
+-      },
+-      en: {
+-        alt: "Cue multi-role isolation preview",
+-        title: "Dedicated roles, Skills, and isolated memory per assistant",
+-        desc: "Assign distinct personas, Skills, and isolated contexts to assistants under the same provider. Chat 1-on-1 or drop them into group chats as reviewers, executors, or commanders.",
+-        points: [
+-          "Persistent conversation history and generated media files",
+-          "Attach external MCP servers and local Computer Use tools",
+-          "Built-in AI-accessible Markdown notebook for long-term memory",
+-        ],
+-      },
+-    },
+-  };
+-
+-  const I18N = {
+-    zh: {
+-      skip: "跳到主要内容",
+-      brand: "叠号",
+-      nav_showcase: "实景",
+-      nav_capabilities: "能力",
+-      nav_guide: "教程",
+-      nav_security: "安全",
+-      nav_download: "下载",
+-      nav_faq: "社群",
+-      hero_badge: "Tauri 2 四端原生 · Apache-2.0 开源",
+-      hero_title_1: "多号隔离，群智协同",
+-      hero_title_2: "一窗掌控。",
+-      hero_desc:
+-        "系统级容器隔离每个 AI 账号，实时洞察额度并智能切号；把不同平台 AI 拉进同一群聊协作，更内置大脑、本地/远程电脑操控、双向 MCP 桥接与零知识多端实时同步。",
+-      hero_cta_primary: "下载叠号",
+-      hero_cta_guide: "图文教程",
+-      hero_cta_source: "查看源码 →",
+-      metric_platforms: "macOS · Win · 移动端",
+-      metric_tools: "本地 / 远程电脑操控",
+-      metric_crypto: "零知识端到端同步",
+-      hero_social_group: "QQ / 微信交流群",
+-      hero_window_tag: "多 AI 协同群聊",
+-      float_1_title: "协议直连加速",
+-      float_1_desc: "轻量直连 · 可切 WebView",
+-      float_2_title: "本地 / 远程控电脑",
+-      services_title: "内置支持与生态",
+-      service_ext: "内置大脑 / API / CLI / 自定义站点",
+-      showcase_kicker: "一窗多境 · 实景预览",
+-      showcase_title: "登录态、额度、群聊与代理，一屏尽览",
+-      tab_group: "多 AI 群聊编排",
+-      tab_overview: "账号总览与额度",
+-      tab_proxy: "四端代理池",
+-      tab_roles: "Cue 多角色隔离",
+-      cap_kicker: "v0.7.0 核心能力矩阵",
+-      cap_title: "不止是多开切号，更是一套智能体底座",
+-      b1_badge: "内置大脑 & Computer Use",
+-      b1_title: "本地与跨设备远程电脑操控",
+-      b1_desc:
+-        "配置 Magpie / OpenAI / OpenRouter / Gemini / DeepSeek / Ollama 作为内置大脑，或直接让 Muse / Hark / Cue 驱动桌面自动化。支持手机经自建实时同步端到端加密远程控电脑并回传文件。",
+-      b2_badge: "双向 MCP 桥接",
+-      b2_title: "打通 Claude Code 与外部 MCP",
+-      b2_desc:
+-        "对外在 127.0.0.1 启动带 Bearer Token 鉴权的本地 HTTP MCP Server，一键复制配置供编码代理调用；对内支持 Stdio / HTTP 接入 Playwright、文件系统等外部 MCP 服务。",
+-      b3_badge: "四端代理池",
+-      b3_title: "全端代理池与动态换 IP",
+-      b3_desc:
+-        "桌面与 iOS / Android 均内置原生 sing-box，支持 Clash/Base64 订阅、IPv6、绕过系统 TUN、Resin {account}/{session}/{rand} 动态换 IP 与前置线路二级链式代理。",
+-      b3_chip: "一键换 IP",
+-      b4_badge: "生态扩展 & 零知识同步",
+-      b4_title: "伴侣扩展、外部通道与实时同步",
+-      b4_desc:
+-        "内置 Chrome / Edge 侧栏伴侣扩展（自动热更新与网页自动化）；支持微信 iLink 扫码与 QQ 机器人随时远程对话；提供局域网扫码、Docker / Cloudflare Workers 一键自建实时同步、WebDAV 与 AI 可读写 Markdown 全局笔记本。",
+-      b4_c1: "Chrome / Edge 扩展",
+-      b4_c2: "微信 iLink / QQ 机器人",
+-      b4_c3: "Docker / CF Workers 同步",
+-      b4_c4: "AI 全局笔记本",
+-      guide_kicker: "功能介绍与图文使用教程",
+-      guide_title: "6 大模块 × 18 节实机图文手册",
+-      guide_open_page: "打开完整图文教程 →",
+-      gt_accounts: "账号登录与 Cookie",
+-      gt_group: "多 AI 群聊与 Cue 角色",
+-      gt_proxy: "四端代理池与独立 IP",
+-      gt_sync: "多端同步与移动端",
+-      gt_brain: "大脑 · 控电脑 · MCP",
+-      gt_ecosystem: "伴侣扩展 · 通道 · 笔记",
+-      hub_c1_desc: "系统容器隔离、ChatGPT Dot OAuth / 小豆直连、单双域 Cookie 导入与常规设置。",
+-      hub_c2_desc: "并行 / 评审 / A2A / 指挥官 4 种编排、@渠道自动切号、多页 PDF 与 Cue 角色绑定。",
+-      hub_c3_desc: "四端内置 sing-box 订阅池、二级前置中转、Resin 动态换 IP 与 Clash Verge 分流脚本。",
+-      hub_c4_desc: "局域网扫码直传、CF 加密中转、Docker / CF 自建实时同步、WebDAV 与 .maam 快照。",
+-      hub_c5_desc: "6 大模型预设、10 项桌面操控工具与急停、手机远程控电脑、双向 MCP 桥接配置。",
+-      hub_c6_desc: "Chrome / Edge 伴侣扩展配对与热更新、微信 iLink / QQ 机器人、AI 全局笔记本。",
+-      sec_kicker: "安全与隐私架构",
+-      sec_title: "你的账号凭据，始终只留在本地掌控",
+-      sec_1_t: "系统原生容器隔离",
+-      sec_1_d:
+-        "macOS / iOS 使用独立 UUID WKWebsiteDataStore，Windows 使用独立 WebView2 目录，Android 使用 MULTI_PROFILE，彻底隔离 Cookie 与存储。",
+-      sec_2_t: "零知识 AES-256-GCM",
+-      sec_2_d:
+-        "局域网直传、可选中转与自建同步服务全程本地端到端加密，密钥仅存在于二维码片段或你的口令中，服务端只存密文。",
+-      sec_3_t: "分级审批与一键急停",
+-      sec_3_d:
+-        "电脑操控与浏览器自动化内置安全黑名单，涉及 Shell、写文件、付款与删除等高危操作强制人工确认，按 Cmd/Ctrl+Shift+Esc 即刻急停。",
+-      sec_4_t: "开源可审计与哈希校验",
+-      sec_4_d:
+-        "基于 Apache-2.0 协议全部开源，GitHub Actions 透明构建四端产物，应用内覆盖更新均通过 SHA-256 哈希校验。",
+-      dl_kicker: "立即体验",
+-      dl_title: "下载叠号全平台安装包",
+-      dl_sub: "覆盖升级完整保留已有账号与登录态，自动匹配当前设备推荐包。",
+-      dl_releases: "全部发布记录 →",
+-      dl_rec: "推荐",
+-      dl_macos_req: "macOS 14+ · Apple Silicon & Intel 通用包",
+-      dl_macos_btn: "下载 DMG",
+-      dl_win_req: "Windows 10 / 11 · x64 安装程序",
+-      dl_win_btn: "下载安装包",
+-      dl_android_req: "Android 7.0+ · 通用 ABI（内置 sing-box）",
+-      dl_android_btn: "下载 APK",
+-      dl_ios_req: "iOS 17+ · 未签名 IPA（需自签，内置 sing-box）",
+-      dl_ios_btn: "下载 IPA",
+-      dl_ext_title: "Chrome / Edge 浏览器伴侣扩展",
+-      dl_ext_desc: "侧边栏多账号问答与网页自动化，客户端内也可一键准备扩展目录并自动热更新。",
+-      dl_ext_btn: "下载扩展 ZIP",
+-      dl_cf_btn: "一键部署 CF 同步服务",
+-      tip_mac_q: "macOS 提示「已损坏」或「无法验证开发者」怎么办？",
+-      tip_mac_a: "请先将「叠号.app」拖入 /Applications 文件夹。因未购买 Apple 付费公证证书，移除隔离属性即可正常打开：",
+-      tip_win_q: "Windows SmartScreen 拦截或 iOS 自签说明",
+-      tip_win_a:
+-        "Windows 首次安装弹出 SmartScreen 时点击「更多信息 → 仍要运行」（需 WebView2 运行时，Win11 自带）；iOS 可用 Sideloadly / SideStore / AltStore 自签并在「设置 → 通用 → VPN 与设备管理」信任证书。",
+-      copy: "复制",
+-      copied: "已复制",
+-      faq_kicker: "常见问题与社群",
+-      faq_title: "常见问题与交流群",
+-      faq_1_q: "叠号使用什么账号？收费吗？",
+-      faq_1_a:
+-        "叠号完全开源免费（Apache-2.0），你在叠号中登录自己的各平台 AI 服务账号或配置自有 API Key，订阅与额度由对应服务提供。",
+-      faq_2_q: "不配置「内置大脑」也能用电脑操控吗？",
+-      faq_2_a:
+-        "可以。开启电脑控制后，Muse、Hark、Cue 等协议/网页 AI 助手同样可以直接调用桌面操控工具，不强制要求配置第三方大模型 API。",
+-      faq_3_q: "手机端也能给不同账号配独立代理吗？",
+-      faq_3_a:
+-        "支持。iOS 与 Android 均已内置原生 sing-box 引擎，可导入机场订阅、单账号绑定独立节点或配置 HTTP / HTTPS / SOCKS5 代理。",
+-      faq_4_q: "如何自建零知识跨端实时同步？",
+-      faq_4_a:
+-        "支持 Docker 一键运行 ghcr.io/ldjx7/diehao-sync-server:latest，或点击上方按钮一键部署到 Cloudflare Workers；也支持局域网扫码直传与 WebDAV。",
+-      faq_5_q: "遇到 Bug 或想许愿新平台怎么反馈？",
+-      faq_5_a: "欢迎加入右侧交流群反馈，或在 GitHub Issues 提交版本号、系统信息与复现步骤。",
+-      comm_title: "交流群",
+-      comm_desc: "问题反馈 · 许愿新平台适配 · 交流多账号与智能体玩法",
+-      comm_x_desc: "关注作者动态、版本预告与新功能分享",
+-      comm_qq: "QQ 交流群",
+-      comm_wechat: "微信交流群",
+-      comm_wechat_tip: "扫码加好友拉群",
+-      comm_show_qr: "查看二维码",
+-      comm_hide_qr: "收起二维码",
+-      footer_sub: "Multi-Agent Account Manager",
+-      footer_releases: "发布记录",
+-      footer_issues: "问题反馈",
+-    },
+-    en: {
+-      skip: "Skip to content",
+-      brand: "Diehao",
+-      nav_showcase: "Preview",
+-      nav_capabilities: "Features",
+-      nav_guide: "Guide",
+-      nav_security: "Security",
+-      nav_download: "Download",
+-      nav_faq: "Community",
+-      hero_badge: "Tauri 2 Native · Apache-2.0 Open Source",
+-      hero_title_1: "Isolated AI Accounts,",
+-      hero_title_2: "Orchestrated in One Window.",
+-      hero_desc:
+-        "OS-native container isolation for every AI account with live quota failover, multi-AI group chats, built-in brain, local & remote Computer Use, bidirectional MCP bridge, and zero-knowledge sync.",
+-      hero_cta_primary: "Download Diehao",
+-      hero_cta_guide: "Visual Guide",
+-      hero_cta_source: "Source Code →",
+-      metric_platforms: "macOS · Win · Mobile",
+-      metric_tools: "Local / Remote Control",
+-      metric_crypto: "Zero-Knowledge Sync",
+-      hero_social_group: "QQ / WeChat Groups",
+-      hero_window_tag: "Multi-AI Group Chat",
+-      float_1_title: "Direct Protocol Engine",
+-      float_1_desc: "Lightweight · Switchable WebView",
+-      float_2_title: "Local & Remote Control",
+-      services_title: "Built-In Providers",
+-      service_ext: "Built-in Brain / API / CLI / Custom Sites",
+-      showcase_kicker: "Live Interface Preview",
+-      showcase_title: "Sessions, quotas, group chats & proxies in one screen",
+-      tab_group: "Group Orchestration",
+-      tab_overview: "Accounts & Quotas",
+-      tab_proxy: "Proxy Pool",
+-      tab_roles: "Cue Multi-Roles",
+-      cap_kicker: "v0.7.0 Capabilities",
+-      cap_title: "More than an account switcher — an agent workbench",
+-      b1_badge: "Built-in Brain & Computer Use",
+-      b1_title: "Local & Cross-Device Computer Control",
+-      b1_desc:
+-        "Configure Magpie, OpenAI, OpenRouter, Gemini, DeepSeek, or Ollama as the built-in brain — or let Muse, Hark, and Cue drive desktop tools directly. Control desktops remotely from mobile with E2EE.",
+-      b2_badge: "Bidirectional MCP Bridge",
+-      b2_title: "Connect Claude Code & External MCP",
+-      b2_desc:
+-        "Expose a loopback HTTP MCP Server with Bearer Token auth for Claude Code and Codex, while connecting external Stdio / HTTP MCP servers like Playwright and Filesystem.",
+-      b3_badge: "Cross-Platform Proxy Pool",
+-      b3_title: "Embedded sing-box & IP Rotation",
+-      b3_desc:
+-        "Native sing-box built into macOS, Windows, iOS, and Android. Supports Clash/Base64 subscriptions, IPv6, bypass-TUN, Resin dynamic IP rotation, and global pre-proxy chaining.",
+-      b3_chip: "1-Click Rotate IP",
+-      b4_badge: "Companion & Zero-Knowledge Sync",
+-      b4_title: "Browser Extension, IM Channels & Realtime Sync",
+-      b4_desc:
+-        "Chrome/Edge sidebar companion with hot-update & page automation, WeChat iLink & QQ Bot remote messaging, LAN QR, Docker / Cloudflare Workers self-hosted sync, WebDAV, and AI Markdown notebook.",
+-      b4_c1: "Chrome / Edge Extension",
+-      b4_c2: "WeChat iLink & QQ Bot",
+-      b4_c3: "Docker / CF Workers Sync",
+-      b4_c4: "AI Global Notebook",
+-      guide_kicker: "Features & Illustrated Guide",
+-      guide_title: "6 Chapters × 18 Illustrated Walkthroughs",
+-      guide_open_page: "Open Full Illustrated Guide →",
+-      gt_accounts: "Accounts & Cookies",
+-      gt_group: "Group Chat & Cue Roles",
+-      gt_proxy: "Proxy Pool & Exit IPs",
+-      gt_sync: "Multi-Device & Mobile",
+-      gt_brain: "Brain · Control · MCP",
+-      gt_ecosystem: "Extension · IM · Notebook",
+-      hub_c1_desc: "Native isolation, ChatGPT Dot OAuth / Xiaodou direct protocol, Cookie import & settings.",
+-      hub_c2_desc: "4 orchestration modes, @channel auto-failover, inline PDF previews & Cue role binding.",
+-      hub_c3_desc: "Embedded sing-box across 4 OSes, 2-hop pre-proxy, Resin IP rotation & Clash Verge script.",
+-      hub_c4_desc: "LAN QR transfer, encrypted relay, Docker / CF Workers realtime sync, WebDAV & .maam.",
