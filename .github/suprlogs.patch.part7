@@ -1,0 +1,1263 @@
+-              { src: "./assets/guide/android-muse-accounts.png", caption: "图 4-5：移动端多账号列表与额度" },
+-              { src: "./assets/guide/android-muse-chat.png", caption: "图 4-6：移动端独立隔离会话" },
+-              { src: "./assets/guide/android-update-modal.png", caption: "图 4-7：Android 应用内校验更新" },
+-            ],
+-          },
+-          {
+-            id: "sync-selfhost",
+-            num: "4.3",
+-            title: "自建 WebSocket 实时同步（Docker / CF Workers）、WebDAV 与 .maam 备份",
+-            subtitle: "毫秒级无感多端同步、图片/视频/文件密文互通，并解锁手机远程控电脑",
+-            summary: "在「同步 → 云端自动同步」中选择「自建同步服务」（推荐）或「WebDAV」，设置 ≥ 4 位端到端加密口令即可自动同步。",
+-            bullets: [
+-              ["Docker 一键部署：", "使用官方 GHCR 镜像（或克隆仓库 sync-server/ 运行 docker compose up -d）即可拥有私有 WebSocket 实时同步与加密媒体存储。"],
+-              ["Cloudflare Workers 零服务器部署：", "前往官网下载区点击「一键部署 CF 同步服务」，部署后可在 CF 控制台设置 ALLOW_REGISTER / INVITE_CODE 并绑定自定义域名。"],
+-              ["配置二维码一键绑设备：", "在一台设备配置好后可生成 maam-cloud-cfg:// 配置二维码，其他电脑和手机扫码即可免手填绑定。"],
+-              [".maam 加密快照备份：", "切换至「加密备份文件」设置口令导出或导入 .maam 加密包（支持包含代理池与全局笔记本），落盘按只增不删合并。"],
+-            ],
+-            code: {
+-              label: "Docker 一键启动自建零知识同步服务",
+-              text: DOCKER_SYNC_CMD,
+-            },
+-          },
+-        ],
+-      },
+-      en: {
+-        shortTitle: "Sync & Mobile",
+-        title: "Chapter 4 · Zero-Knowledge Sync & Mobile Guide",
+-        subtitle: "LAN QR direct transfer, encrypted relay, self-hosted WebSocket sync, WebDAV & .maam backups",
+-        overview:
+-          "Sync accounts, group chats, proxy pools, and notebooks across desktop and mobile with local AES-256-GCM encryption so servers only ever store ciphertext.",
+-        tags: ["AES-256-GCM", "LAN QR", "Encrypted Relay", "Docker / CF Sync", "WebDAV", ".maam Snapshot", "iOS / Android"],
+-        sections: [
+-          {
+-            id: "sync-lan",
+-            num: "4.1",
+-            title: "Desktop Selective Sharing: LAN QR & Encrypted Relay",
+-            subtitle: "Choose specific accounts and issue a short-lived one-time encrypted QR code",
+-            summary: "Open Sync on desktop to share selected accounts directly over LAN or via an optional encrypted relay.",
+-            bullets: [
+-              ["Selective Scope:", "Expand Select Accounts to choose members and decide whether to include proxy configs."],
+-              ["LAN Direct (Default):", "Auto-filters TUN adapters and creates a QR valid for 3 minutes or 3 pulls (or copy maam-sync:// between desktops)."],
+-              ["Cross-Network Relay (Optional):", "Enable the Cloudflare encrypted relay when off the same Wi-Fi; the 256-bit key remains strictly in the QR #fragment."],
+-            ],
+-            images: [
+-              { src: "./assets/guide/sync-panel-1.png", caption: "Fig 4-1: Desktop Sync panel" },
+-              { src: "./assets/guide/sync-select.jpg", caption: "Fig 4-2: Select accounts & proxy options" },
+-              { src: "./assets/guide/sync-qr.jpg", caption: "Fig 4-3: Short-lived encrypted QR code" },
+-            ],
+-            wideThree: true,
+-          },
+-          {
+-            id: "sync-mobile",
+-            num: "4.2",
+-            title: "Scan to Merge on iOS / Android & Mobile Daily Use",
+-            subtitle: "Add-only incremental merge preserves existing mobile accounts",
+-            summary: "Scan on iOS or Android to decrypt and merge accounts, sessions, and group configs.",
+-            bullets: [
+-              ["Scan on Mobile:", "Open Me → Encrypted Sync → Scan to Sync on iOS/Android."],
+-              ["Full Mobile Capabilities:", "Monitor live quotas, use isolated containers and embedded sing-box proxies, and verify Android updates via SHA-256."],
+-            ],
+-            images: [
+-              { src: "./assets/guide/mobile-sync-first.png", caption: "Fig 4-4: Mobile sync entry" },
+-              { src: "./assets/guide/android-muse-accounts.png", caption: "Fig 4-5: Mobile accounts & quotas" },
+-              { src: "./assets/guide/android-muse-chat.png", caption: "Fig 4-6: Isolated mobile chat" },
+-              { src: "./assets/guide/android-update-modal.png", caption: "Fig 4-7: SHA-256 verified update" },
+-            ],
+-          },
+-          {
+-            id: "sync-selfhost",
+-            num: "4.3",
+-            title: "Self-Hosted Realtime Sync (Docker / CF Workers), WebDAV & .maam",
+-            subtitle: "Millisecond WebSocket sync, encrypted media transfer & remote Computer Use",
+-            summary: "Connect a self-hosted sync server or WebDAV under Cloud Auto-Sync with a local passphrase (≥ 4 chars).",
+-            bullets: [
+-              ["Docker One-Liner:", "Run the official GHCR container below for private WebSocket sync & encrypted media storage."],
+-              ["Cloudflare Workers:", "Deploy serverlessly with one click from the Download section and optionally set ALLOW_REGISTER / INVITE_CODE."],
+-              ["One-Scan Pairing & .maam:", "Generate a maam-cloud-cfg:// QR to pair other devices, or export/import encrypted .maam snapshots."],
+-            ],
+-            code: { label: "Self-Hosted Sync Server (Docker)", text: DOCKER_SYNC_CMD },
+-          },
+-        ],
+-      },
+-    },
+-
+-    {
+-      id: "brain",
+-      num: "05",
+-      zh: {
+-        shortTitle: "大脑·控电脑·MCP",
+-        title: "第五章 · 内置大脑、本地/远程控电脑与双向 MCP 桥接",
+-        subtitle: "6 大模型预设、无大脑直驱 10 项桌面工具、手机端到端远程控电脑、Local MCP Server 与外部 MCP 接入",
+-        overview:
+-          "叠号内置完整的智能体执行底座：点击桌面左侧栏「内置大脑」（手机端「我的 → 本机内置大脑」），即可一站式管理大模型大脑、电脑操控权限审批、跨设备远程控制以及双向 MCP 桥接。",
+-        tags: ["6 大模型预设", "Vision 视觉识图", "10 项桌面工具", "无大脑直驱", "E2EE 远程控电脑", "Local HTTP MCP", "Stdio / HTTP MCP"],
+-        sections: [
+-          {
+-            id: "brain-setup",
+-            num: "5.1",
+-            title: "配置内置大脑（可选）与多端独立策略",
+-            subtitle: "一键接入主流 OpenAI 兼容模型、自动拉取模型列表与视觉识图开关",
+-            summary: "配置内置大脑后可直接进行本地智能体对话、工具调用与自动化编排；不配置时，Muse / Hark / Cue 等账号同样可驱动电脑控制。",
+-            bullets: [
+-              ["6 大开箱预设：", "内置 Magpie 本地、OpenAI、OpenRouter、Gemini 兼容、DeepSeek 与 Ollama 本地快捷预设，也支持任意 OpenAI 兼容 Base URL。"],
+-              ["自动拉取模型 & Vision：", "填入 API Key 后点击自动拉取可用模型列表，并按模型能力开启「视觉识图（Vision）」以支持屏幕截图理解。"],
+-              ["移动端独立生效：", "手机端「我的 → 本机内置大脑」配置仅作用于手机本地，绝不覆盖桌面端已配置的大脑；手机消息列表可直接点击在线的 💻 电脑 Agent 下发远程任务。"],
+-            ],
+-          },
+-          {
+-            id: "brain-computer-use",
+-            num: "5.2",
+-            title: "本地与跨设备远程电脑操控（Computer Use）",
+-            subtitle: "10 项原生桌面工具、3 级审批策略、前台黑名单、macOS 权限检测与全局一键急停",
+-            summary: "切换到「内置大脑 → 电脑控制」，勾选「允许叠号中的 AI 助手控制当前电脑」，不仅内置大脑可用，Muse / Hark / Cue 等协议与网页助手也可直接调用桌面工具。",
+-            bullets: [
+-              ["10 项原生桌面工具：", "desktop_ui_tree（读取 UI 树）、desktop_screenshot（截屏）、desktop_mouse（鼠标点击/拖拽/滚轮）、desktop_keyboard（键入与快捷键）、desktop_clipboard（剪贴板）、desktop_open（启动应用/网址）、desktop_file（文件读写）、desktop_shell（终端命令）、desktop_browser（浏览器控制）、desktop_send_file（把电脑上的文件直接回传到当前对话）。"],
+-              ["3 种安全审批策略：", "支持「键鼠自动 · Shell/写文件审批（推荐）」「每步操作前都确认」「全部自动执行（仅黑名单拦截）」，可配置前台应用安全黑名单（如密码管理器、支付窗口）与单次最大轮次（0 为不限）。"],
+-              ["macOS 权限检测与全局急停：", "macOS 自动检测屏幕录制与辅助功能授权状态；自动化执行过程中，任何时候按下 Cmd/Ctrl + Shift + Esc 立即终止全部操作。"],
+-              ["手机端到端远程控电脑：", "桌面端登录自建实时同步后，按需勾选「允许已同步设备远程控制本机」（默认关闭），即可在 iOS / Android 或另一台电脑上远程发送指令、实时审批高危步骤并接收电脑回传的文件，全程 AES-256-GCM 端到端加密。"],
+-            ],
+-            callout: "安全提示：远程控制开关默认关闭，高危 Shell / 写文件操作默认必须由你本人确认后才会执行。",
+-          },
+-          {
+-            id: "brain-mcp",
+-            num: "5.3",
+-            title: "双向 MCP 桥接（Local MCP Server & 外部 MCP Client）",
+-            subtitle: "对外开放给 Claude Code / Codex 调用桌面工具，对内挂载 Playwright 等外部 MCP",
+-            summary: "切换到「内置大脑 → MCP 工具」，在同一页面同时管理对外服务端与对内外部工具扩展。",
+-            bullets: [
+-              ["本地 HTTP MCP Server（对外开放）：", "勾选「开启本地 HTTP MCP 服务」，仅监听本机回环地址 127.0.0.1（MCP JSON-RPC 2.0，协议 2024-11-05），启用 Bearer Token 鉴权并支持随时重置密钥；点击「复制 Claude / Codex 配置」即可一键接入外部编码代理。"],
+-              ["严格继承安全策略：", "外部代理经 MCP 调用桌面工具时，依然严格遵守你的电脑控制开关与审批策略（例如「每次询问」模式仅允许只读工具，高危 Shell/写文件需开启对应授权）。"],
+-              ["外部 MCP Client（对内接入）：", "支持 Stdio（本地命令行进程，如 npx -y @playwright/mcp@latest）与 HTTP（支持 JSON / SSE 与可选 Bearer Token），内置 Playwright 浏览器 / 桌面文件 / HTTP MCP 预设；点击「测试连接」自动发现工具列表，启用后内置大脑即可自动调用。"],
+-            ],
+-            code: {
+-              label: "本地 MCP Server 端点与外部 Stdio 预设参考",
+-              text: MCP_EXAMPLE,
+-            },
+-          },
+-        ],
+-      },
+-      en: {
+-        shortTitle: "Brain · Control · MCP",
+-        title: "Chapter 5 · Built-in Brain, Computer Use & MCP Bridge",
+-        subtitle: "6 LLM presets, 10 desktop tools (works with or without brain), E2EE remote control & bidirectional MCP",
+-        overview:
+-          "Manage your Built-in Brain, local & remote desktop automation policies, and both outbound/inbound MCP servers from the Built-in Brain workspace.",
+-        tags: ["6 LLM Presets", "Vision", "10 Desktop Tools", "No-Brain Direct Drive", "E2EE Remote Control", "Local MCP Server", "Stdio / HTTP MCP"],
+-        sections: [
+-          {
+-            id: "brain-setup",
+-            num: "5.1",
+-            title: "Configure Built-in Brain (Optional) & Mobile Independence",
+-            subtitle: "6 presets, auto model discovery, Vision toggle & independent mobile configs",
+-            summary: "Set up a Built-in Brain for local tool-calling workflows, or drive Computer Use directly from Muse, Hark, and Cue.",
+-            bullets: [
+-              ["6 Quick Presets:", "Magpie Local, OpenAI, OpenRouter, Gemini-compatible, DeepSeek, and Ollama Local, plus any OpenAI-compatible base URL."],
+-              ["Auto Model Fetch & Vision:", "Fetch models automatically and enable Vision for screenshot comprehension."],
+-              ["Mobile Independence:", "Mobile settings stay local; tap any online 💻 Desktop Agent in mobile chats to control your computer remotely."],
+-            ],
+-          },
+-          {
+-            id: "brain-computer-use",
+-            num: "5.2",
+-            title: "Local & Cross-Device Computer Use",
+-            subtitle: "10 native desktop tools, 3 approval levels, app blocklists & instant kill switch",
+-            summary: "Enable desktop control under Built-in Brain → Computer Control so either the Built-in Brain or Muse/Hark/Cue can automate tasks safely.",
+-            bullets: [
+-              ["10 Native Tools:", "desktop_ui_tree, desktop_screenshot, desktop_mouse, desktop_keyboard, desktop_clipboard, desktop_open, desktop_file, desktop_shell, desktop_browser, and desktop_send_file."],
+-              ["3 Approval Policies:", "Auto GUI / Ask Shell (Recommended), Always Ask, or Auto All (blocklist-guarded), with foreground app blocklists and max-turn caps."],
+-              ["Instant Emergency Stop:", "Press Cmd/Ctrl + Shift + Esc anytime to halt automation immediately. macOS includes Screen Recording & Accessibility checks."],
+-              ["E2EE Remote Control:", "Opt in after signing in to self-hosted realtime sync to send commands, approve risky steps, and receive files from mobile over E2EE."],
+-            ],
+-            callout: "Security: Remote control is off by default and sensitive operations require explicit approval.",
+-          },
+-          {
+-            id: "brain-mcp",
+-            num: "5.3",
+-            title: "Bidirectional MCP Bridge (Server & Client)",
+-            subtitle: "Expose desktop tools to Claude Code / Codex and attach external Stdio/HTTP MCP servers",
+-            summary: "Configure both outbound and inbound MCP connections under Built-in Brain → MCP Tools.",
+-            bullets: [
+-              ["Local HTTP MCP Server:", "Listens strictly on 127.0.0.1 (JSON-RPC 2.0, 2024-11-05) with Bearer Token auth and 1-click Claude Code / Codex config copy."],
+-              ["Policy Enforcement:", "MCP calls strictly obey your Computer Control toggle and approval mode."],
+-              ["External MCP Client:", "Add Stdio processes (e.g. Playwright MCP) or HTTP/SSE servers with 1-click Test Connection & tool discovery."],
+-            ],
+-            code: { label: "Local MCP Endpoint & Stdio Preset", text: MCP_EXAMPLE },
+-          },
+-        ],
+-      },
+-    },
+-
+-    {
+-      id: "ecosystem",
+-      num: "06",
+-      zh: {
+-        shortTitle: "扩展·通道·笔记本",
+-        title: "第六章 · 浏览器伴侣扩展、外部消息通道与全局笔记本",
+-        subtitle: "Chrome / Edge 侧栏多号问答与网页自动化、微信 iLink / QQ 机器人远程召唤、AI 可读写 Markdown 笔记本",
+-        overview:
+-          "把叠号的能力延伸到浏览器与常用即时通讯软件中，并把每次高价值对话沉淀到可检索、可共享的 Markdown 全局笔记本。",
+-        tags: ["Chrome / Edge 扩展", "自动热更新", "网页自动化", "微信 iLink", "QQ 机器人", "AI 全局笔记本"],
+-        sections: [
+-          {
+-            id: "eco-extension",
+-            num: "6.1",
+-            title: "安装与使用 Chrome / Edge 浏览器伴侣扩展（桌面端）",
+-            subtitle: "本机 127.0.0.1 配对桥接、侧栏多号问答、网页分步自动化与空闲热更新",
+-            summary: "在桌面端「设置 → 扩展与通道」开启本地桥接后，即可在 Chrome 或 Edge 任意网页侧栏随时调用叠号账号。",
+-            bullets: [
+-              ["第 1 步 · 启动桥接服务：", "打开桌面端「设置 → 扩展与通道」，点击「应用并启用」生成本地端口与配对密钥并启动 127.0.0.1 桥接服务。"],
+-              ["第 2 步 · 准备并加载扩展目录：", "点击「一键准备扩展目录」自动定位并选中 browser-extension 文件夹（也可从 GitHub Release 下载 ZIP 解压）；在 Chrome / Edge 打开 chrome://extensions，开启右上角「开发者模式」，将文件夹拖入扩展页即可加载。"],
+-              ["第 3 步 · 配对与侧栏问答：", "点击扩展图标打开侧边栏，填入桌面端显示的本地端口与配对密钥；可任选可用叠号账号直接提问、附带当前网页正文或截图，并将结果一键存入全局笔记本。"],
+-              ["网页自动化与自动热更新：", "在侧栏输入目标即可让选定账号分步操作当前标签页（涉及密码输入、付款、删除等高危操作会先弹出人工确认）；叠号升级后扩展会在空闲时自动热更新重载，免重新安装。"],
+-            ],
+-            code: {
+-              label: "Chrome / Edge 扩展管理页地址",
+-              text: "chrome://extensions",
+-            },
+-          },
+-          {
+-            id: "eco-channels",
+-            num: "6.2",
+-            title: "外部消息通道：微信 iLink 与 QQ 机器人",
+-            subtitle: "出门在外无需打开电脑客户端，直接通过微信或 QQ 驱动叠号单聊与多 AI 群聊",
+-            summary: "同样在桌面端「设置 → 扩展与通道」中管理外部消息通道，随时随地远程发号施令。",
+-            bullets: [
+-              ["微信 iLink 扫码接入：", "点击「+ 添加微信 iLink」，勾选要绑定的目标（任意单聊账号或已建多 AI 群聊）与回复模式（智能汇总 / 全部成员回复），使用微信扫码完成绑定即可直接对话。"],
+-              ["QQ 机器人接入：", "点击「+ 添加 QQ 机器人」，填入 QQ 开放平台的 AppID 与 AppSecret（按需勾选沙箱模式）并配置发送者白名单，保存启用后即可在 QQ 中远程交互。"],
+-            ],
+-          },
+-          {
+-            id: "eco-notebook",
+-            num: "6.3",
+-            title: "AI 可读写 Markdown 全局笔记本",
+-            subtitle: "跨平台长期记忆沉淀、聊天一键收藏、引用注入上下文与安全撤销机制",
+-            summary: "点击左侧栏「笔记本」管理个人 Markdown 知识库，让不同平台的 AI 共享同一份长期记忆。",
+-            bullets: [
+-              ["整理与双向流转：", "支持新建、置顶、标签筛选、Markdown 实时渲染预览与导出 .md 文件；单聊或群聊中任意一条 AI 回复可一键「存到笔记本」，输入框也可直接引用笔记发给单聊或注入群聊共享上下文。"],
+-              ["权限分级与一键撤销：", "默认允许 AI 读取、新建与追加笔记内容；如果 AI 需要整篇改写或删除已有笔记，系统会生成人工确认卡片，且即使执行后仍支持一键「撤销」恢复。"],
+-            ],
+-            callout: "提示：全局笔记本内容会随云端实时同步与 .maam 加密备份文件一同安全同步到你的其他设备。",
+-          },
+-        ],
+-      },
+-      en: {
+-        shortTitle: "Extension & IM",
+-        title: "Chapter 6 · Browser Companion, IM Channels & Notebook",
+-        subtitle: "Chrome/Edge sidebar Q&A & page automation, WeChat iLink / QQ Bot remote chat & Markdown memory",
+-        overview:
+-          "Extend Diehao into your browser sidebar and IM apps while capturing long-term knowledge inside an AI-accessible Markdown notebook.",
+-        tags: ["Chrome / Edge Extension", "Auto Hot-Update", "Web Automation", "WeChat iLink", "QQ Bot", "AI Global Notebook"],
+-        sections: [
+-          {
+-            id: "eco-extension",
+-            num: "6.1",
+-            title: "Chrome / Edge Browser Companion Extension",
+-            subtitle: "127.0.0.1 pairing, sidebar Q&A, step-by-step web automation & auto hot-updates",
+-            summary: "Enable the local bridge in Desktop Settings → Extensions & Channels to use any Diehao account directly in your browser sidebar.",
+-            bullets: [
+-              ["Step 1 · Enable Bridge:", "Click Apply & Enable to generate a local port and pairing key on 127.0.0.1."],
+-              ["Step 2 · Load Unpacked:", "Click Prepare Extension Folder, open chrome://extensions with Developer Mode on, and drag browser-extension onto the page."],
+-              ["Step 3 · Sidebar Q&A & Automation:", "Enter the port and key to ask any account with page content/screenshots, save replies to Notebook, or run step-by-step page automation (passwords, payments, and deletions require confirmation). Hot-updates automatically when Diehao upgrades."],
+-            ],
+-            code: { label: "Browser Extensions URL", text: "chrome://extensions" },
+-          },
+-          {
+-            id: "eco-channels",
+-            num: "6.2",
+-            title: "External IM Channels: WeChat iLink & QQ Bot",
+-            subtitle: "Trigger single accounts or multi-AI groups remotely from WeChat or QQ",
+-            summary: "Configure external messaging bridges under Settings → Extensions & Channels.",
+-            bullets: [
+-              ["WeChat iLink:", "Click + Add WeChat iLink, bind an account or group with Smart Summary or All Members reply mode, and scan via WeChat."],
+-              ["QQ Bot:", "Click + Add QQ Bot, enter QQ Open Platform AppID & AppSecret (sandbox supported), and configure a sender allowlist."],
+-            ],
+-          },
+-          {
+-            id: "eco-notebook",
+-            num: "6.3",
+-            title: "AI-Accessible Markdown Global Notebook",
+-            subtitle: "Cross-platform memory with one-click save, context injection & undoable AI edits",
+-            summary: "Keep structured Markdown notes accessible across all providers and devices.",
+-            bullets: [
+-              ["Organize & Reuse:", "Pin, tag, live-preview, and export .md; save any AI reply in one click or cite notes in 1-on-1 and group chats."],
+-              ["Safe AI Edits with Undo:", "AI can read, create, and append by default, while full rewrites or deletions require confirmation and support 1-click Undo."],
+-            ],
+-            callout: "Tip: Global Notebook syncs securely via self-hosted sync and .maam encrypted snapshots.",
+-          },
+-        ],
+-      },
+-    },
+-  ];
+-
+-  const I18N = {
+-    zh: {
+-      skip: "跳到主要内容",
+-      brand: "叠号",
+-      guide_badge: "图文教程",
+-      nav_home: "返回首页",
+-      nav_c1: "账号与登录",
+-      nav_c2: "群聊与角色",
+-      nav_c3: "代理池",
+-      nav_c4: "多端同步",
+-      nav_c5: "大脑与控电脑",
+-      nav_c6: "扩展与通道",
+-      nav_download_btn: "下载安装包",
+-      doc_kicker: "叠号 v0.7.0 完整使用手册 · 实机图文指引",
+-      back_home: "← 返回官网首页",
+-      doc_title: "功能介绍与完整图文使用教程",
+-      doc_desc:
+-        "涵盖全部 6 大核心模块与 18 个实战小节：从首次装机、多账号容器隔离与 Cookie 导入，到多 AI 群聊编排、Cue 角色隔离、四端 sing-box 代理池、零知识跨端实时同步、本地/远程电脑操控与双向 MCP 桥接。点击任意截图即可放大查看细节。",
+-      toc_title: "目录导航",
+-      toc_meta: "6 章 · 18 节",
+-      zoom_hint: "点击放大",
+-      copy: "复制",
+-      copied: "已复制",
+-      footer_sub: "Multi-Agent Account Manager",
+-      footer_community: "交流群",
+-    },
+-    en: {
+-      skip: "Skip to content",
+-      brand: "Diehao",
+-      guide_badge: "Visual Guide",
+-      nav_home: "Home",
+-      nav_c1: "Accounts",
+-      nav_c2: "Groups",
+-      nav_c3: "Proxies",
+-      nav_c4: "Sync",
+-      nav_c5: "Brain & MCP",
+-      nav_c6: "Ecosystem",
+-      nav_download_btn: "Download",
+-      doc_kicker: "Diehao v0.7.0 Complete Handbook · Illustrated Walkthrough",
+-      back_home: "← Back to Home",
+-      doc_title: "Complete Features & Illustrated Guide",
+-      doc_desc:
+-        "All 6 core modules across 18 detailed sections: installation, OS-native account isolation, Cookie import, multi-AI group orchestration, Cue multi-roles, embedded sing-box proxy pools, zero-knowledge sync, Computer Use, and bidirectional MCP. Click any screenshot to zoom.",
+-      toc_title: "Contents",
+-      toc_meta: "6 Ch · 18 Sec",
+-      zoom_hint: "Click to zoom",
+-      copy: "Copy",
+-      copied: "Copied",
+-      footer_sub: "Multi-Agent Account Manager",
+-      footer_community: "Community",
+-    },
+-  };
+-
+-  let currentLang = "zh";
+-  let tocObserver = null;
+-
+-  function safeStorageGet(key) {
+-    try {
+-      return localStorage.getItem(key);
+-    } catch {
+-      return null;
+-    }
+-  }
+-
+-  function safeStorageSet(key, val) {
+-    try {
+-      localStorage.setItem(key, val);
+-    } catch {
+-      // ignore
+-    }
+-  }
+-
+-  function applyTheme(theme) {
+-    if (theme === "dark" || theme === "light") {
+-      document.documentElement.setAttribute("data-theme", theme);
+-      safeStorageSet("diehao-theme", theme);
+-    }
+-  }
+-
+-  function getResolvedTheme() {
+-    const explicit = document.documentElement.getAttribute("data-theme");
+-    if (explicit === "dark" || explicit === "light") return explicit;
+-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+-  }
+-
+-  function openLightbox(src, caption) {
+-    const box = document.getElementById("lightbox");
+-    const img = document.getElementById("lightbox-img");
+-    const cap = document.getElementById("lightbox-caption");
+-    if (!box || !img || !cap) return;
+-    img.src = src;
+-    img.alt = caption || "";
+-    cap.textContent = caption || "";
+-    box.hidden = false;
+-  }
+-
+-  function closeLightbox() {
+-    const box = document.getElementById("lightbox");
+-    if (box) box.hidden = true;
+-  }
+-
+-  async function copyToClipboard(text, btn) {
+-    if (!text) return;
+-    try {
+-      await navigator.clipboard.writeText(text);
+-      const original = btn.textContent;
+-      btn.textContent = I18N[currentLang].copied;
+-      window.setTimeout(() => {
+-        btn.textContent = original;
+-      }, 1500);
+-    } catch {
+-      // ignore
+-    }
+-  }
+-
+-  function buildGallery(images, wideThree) {
+-    const cols = Math.min(images.length, 4);
+-    const gallery = document.createElement("div");
+-    gallery.className = `guide-gallery cols-${cols}${wideThree ? " is-wide-thumbs" : ""}`;
+-
+-    images.forEach((item) => {
+-      const fig = document.createElement("figure");
+-      fig.className = "guide-figure";
+-      fig.tabIndex = 0;
+-      fig.setAttribute("role", "button");
+-      fig.setAttribute("aria-label", `${item.caption} (${I18N[currentLang].zoom_hint})`);
+-
+-      const img = document.createElement("img");
+-      img.src = item.src;
+-      img.alt = item.caption;
+-      img.loading = "lazy";
+-
+-      const cap = document.createElement("figcaption");
+-      const capText = document.createElement("span");
+-      capText.textContent = item.caption;
+-      const hint = document.createElement("span");
+-      hint.className = "zoom-hint";
+-      hint.textContent = I18N[currentLang].zoom_hint;
+-      cap.append(capText, hint);
+-
+-      fig.append(img, cap);
+-      const trigger = () => openLightbox(item.src, item.caption);
+-      fig.addEventListener("click", trigger);
+-      fig.addEventListener("keydown", (e) => {
+-        if (e.key === "Enter" || e.key === " ") {
+-          e.preventDefault();
+-          trigger();
+-        }
+-      });
+-
+-      gallery.appendChild(fig);
+-    });
+-
+-    return gallery;
+-  }
+-
+-  function setupTocTracking() {
+-    if (tocObserver) tocObserver.disconnect();
+-    if (!("IntersectionObserver" in window)) return;
+-
+-    const links = new Map();
+-    document.querySelectorAll(".doc-toc-sublink").forEach((a) => {
+-      const id = a.getAttribute("href")?.slice(1);
+-      if (id) links.set(id, a);
+-    });
+-
+-    tocObserver = new IntersectionObserver(
+-      (entries) => {
+-        entries.forEach((entry) => {
+-          if (entry.isIntersecting) {
+-            links.forEach((el) => el.classList.remove("is-active"));
+-            const active = links.get(entry.target.id);
+-            if (active) active.classList.add("is-active");
+-          }
+-        });
+-      },
+-      { rootMargin: "-15% 0px -70% 0px", threshold: 0 }
+-    );
+-
+-    document.querySelectorAll(".doc-sub-card[id]").forEach((sec) => tocObserver.observe(sec));
+-  }
+-
+-  function renderPage() {
+-    const quickEl = document.getElementById("doc-quick-links");
+-    const tocEl = document.getElementById("doc-toc-nav");
+-    const articleEl = document.getElementById("doc-article");
+-    if (!quickEl || !tocEl || !articleEl) return;
+-
+-    quickEl.innerHTML = "";
+-    tocEl.innerHTML = "";
+-    articleEl.innerHTML = "";
+-
+-    CHAPTERS.forEach((chapter) => {
+-      const ch = chapter[currentLang];
+-
+-      const pill = document.createElement("a");
+-      pill.className = "doc-quick-pill glass-chip";
+-      pill.href = `#${chapter.id}`;
+-      const pillNum = document.createElement("span");
+-      pillNum.className = "mono";
+-      pillNum.textContent = chapter.num;
+-      const pillTxt = document.createElement("span");
+-      pillTxt.textContent = ch.shortTitle;
+-      pill.append(pillNum, pillTxt);
+-      quickEl.appendChild(pill);
+-
+-      const tocGroup = document.createElement("div");
+-      tocGroup.className = "doc-toc-group";
+-
+-      const tocChLink = document.createElement("a");
+-      tocChLink.className = "doc-toc-chlink";
+-      tocChLink.href = `#${chapter.id}`;
+-      const chNum = document.createElement("span");
+-      chNum.className = "doc-toc-num mono";
+-      chNum.textContent = chapter.num;
+-      const chTxt = document.createElement("span");
+-      chTxt.textContent = ch.shortTitle;
+-      tocChLink.append(chNum, chTxt);
+-      tocGroup.appendChild(tocChLink);
+-
+-      const tocSubList = document.createElement("div");
+-      tocSubList.className = "doc-toc-sublist";
+-      ch.sections.forEach((sec) => {
+-        const subLink = document.createElement("a");
+-        subLink.className = "doc-toc-sublink";
+-        subLink.href = `#${sec.id}`;
+-        const sNum = document.createElement("span");
+-        sNum.className = "mono";
+-        sNum.textContent = sec.num;
+-        const sTxt = document.createElement("span");
+-        sTxt.textContent = sec.title;
+-        subLink.append(sNum, sTxt);
+-        tocSubList.appendChild(subLink);
+-      });
+-      tocGroup.appendChild(tocSubList);
+-      tocEl.appendChild(tocGroup);
+-
+-      const chBlock = document.createElement("section");
+-      chBlock.className = "doc-chapter glass-panel";
+-      chBlock.id = chapter.id;
+-
+-      const chHeader = document.createElement("header");
+-      chHeader.className = "doc-chapter-head";
+-
+-      const chBadge = document.createElement("span");
+-      chBadge.className = "showcase-tag mono";
+-      chBadge.textContent = `CHAPTER ${chapter.num}`;
+-
+-      const chH2 = document.createElement("h2");
+-      chH2.textContent = ch.title;
+-
+-      const chSub = document.createElement("p");
+-      chSub.className = "doc-chapter-sub";
+-      chSub.textContent = ch.subtitle;
+-
+-      const chOverview = document.createElement("p");
+-      chOverview.className = "doc-chapter-overview";
+-      chOverview.textContent = ch.overview;
+-
+-      const chTags = document.createElement("div");
+-      chTags.className = "guide-tags";
+-      ch.tags.forEach((t) => {
+-        const chip = document.createElement("span");
+-        chip.className = "mini-glass";
+-        chip.textContent = t;
+-        chTags.appendChild(chip);
+-      });
+-
+-      chHeader.append(chBadge, chH2, chSub, chOverview, chTags);
+-      chBlock.appendChild(chHeader);
+-
+-      const secList = document.createElement("div");
+-      secList.className = "doc-sub-list";
+-
+-      ch.sections.forEach((sec) => {
+-        const card = document.createElement("article");
+-        card.className = "doc-sub-card glass-subcard";
+-        card.id = sec.id;
+-
+-        const head = document.createElement("div");
+-        head.className = "doc-sub-head";
+-
+-        const num = document.createElement("span");
+-        num.className = "step-num mono";
+-        num.textContent = sec.num;
+-
+-        const titles = document.createElement("div");
+-        titles.className = "doc-sub-titles";
+-
+-        const h3 = document.createElement("h3");
+-        h3.textContent = sec.title;
+-
+-        const sub = document.createElement("p");
+-        sub.className = "doc-sub-subtitle";
+-        sub.textContent = sec.subtitle;
+-
+-        titles.append(h3, sub);
+-        head.append(num, titles);
+-        card.appendChild(head);
+-
+-        if (sec.summary) {
+-          const p = document.createElement("p");
+-          p.className = "guide-step-summary";
+-          p.textContent = sec.summary;
+-          card.appendChild(p);
+-        }
+-
+-        if (sec.bullets && sec.bullets.length) {
+-          const ul = document.createElement("ul");
+-          ul.className = "guide-step-list";
+-          sec.bullets.forEach(([lead, body]) => {
+-            const li = document.createElement("li");
+-            const strong = document.createElement("strong");
+-            strong.textContent = lead;
+-            li.append(strong, document.createTextNode(body));
+-            ul.appendChild(li);
+-          });
+-          card.appendChild(ul);
+-        }
+-
+-        if (sec.code) {
+-          const codeBox = document.createElement("div");
+-          codeBox.className = "guide-code-block";
+-
+-          const codeHead = document.createElement("div");
+-          codeHead.className = "guide-code-head";
+-
+-          const label = document.createElement("span");
+-          label.textContent = sec.code.label;
+-
+-          const copyBtn = document.createElement("button");
+-          copyBtn.className = "copy-btn";
+-          copyBtn.type = "button";
+-          copyBtn.textContent = I18N[currentLang].copy;
+-          copyBtn.addEventListener("click", () => copyToClipboard(sec.code.text, copyBtn));
+-
+-          codeHead.append(label, copyBtn);
+-
+-          const pre = document.createElement("pre");
+-          const code = document.createElement("code");
+-          code.className = "mono";
+-          code.textContent = sec.code.text;
+-          pre.appendChild(code);
+-
+-          codeBox.append(codeHead, pre);
+-          card.appendChild(codeBox);
+-        }
+-
+-        if (sec.images && sec.images.length) {
+-          card.appendChild(buildGallery(sec.images, Boolean(sec.wideThree)));
+-        }
+-
+-        if (sec.extraImages && sec.extraImages.length) {
+-          card.appendChild(buildGallery(sec.extraImages, true));
+-        }
+-
+-        if (sec.callout) {
+-          const callout = document.createElement("div");
+-          callout.className = "guide-callout";
+-          callout.textContent = sec.callout;
+-          card.appendChild(callout);
+-        }
+-
+-        secList.appendChild(card);
+-      });
+-
+-      chBlock.appendChild(secList);
+-      articleEl.appendChild(chBlock);
+-    });
+-
+-    setupTocTracking();
+-  }
+-
+-  function applyLanguage(lang) {
+-    currentLang = lang === "en" ? "en" : "zh";
+-    safeStorageSet("diehao-lang", currentLang);
+-    document.documentElement.lang = currentLang === "en" ? "en" : "zh-CN";
+-    document.title =
+-      currentLang === "en"
+-        ? "Complete Features & Illustrated Guide · Diehao"
+-        : "功能介绍与图文使用教程 · 叠号";
+-
+-    const dict = I18N[currentLang];
+-    document.querySelectorAll("[data-i18n]").forEach((el) => {
+-      const key = el.getAttribute("data-i18n");
+-      if (key && dict[key]) el.textContent = dict[key];
+-    });
+-
+-    const langBtn = document.getElementById("lang-toggle");
+-    if (langBtn) langBtn.textContent = currentLang === "en" ? "中文" : "EN";
+-
+-    renderPage();
+-  }
+-
+-  function init() {
+-    const savedTheme = safeStorageGet("diehao-theme");
+-    if (savedTheme) applyTheme(savedTheme);
+-
+-    const savedLang = safeStorageGet("diehao-lang");
+-    if (savedLang) {
+-      currentLang = savedLang === "en" ? "en" : "zh";
+-    } else if (navigator.language && !navigator.language.toLowerCase().startsWith("zh")) {
+-      currentLang = "en";
+-    }
+-
+-    document.getElementById("theme-toggle")?.addEventListener("click", () => {
+-      applyTheme(getResolvedTheme() === "dark" ? "light" : "dark");
+-    });
+-
+-    document.getElementById("lang-toggle")?.addEventListener("click", () => {
+-      applyLanguage(currentLang === "zh" ? "en" : "zh");
+-    });
+-
+-    document.getElementById("lightbox-backdrop")?.addEventListener("click", closeLightbox);
+-    document.getElementById("lightbox-close")?.addEventListener("click", closeLightbox);
+-    document.addEventListener("keydown", (e) => {
+-      if (e.key === "Escape") closeLightbox();
+-    });
+-
+-    applyLanguage(currentLang);
+-
+-    if (window.location.hash) {
+-      const target = document.getElementById(window.location.hash.slice(1));
+-      if (target) {
+-        requestAnimationFrame(() => target.scrollIntoView());
+-      }
+-    }
+-  }
+-
+-  document.addEventListener("DOMContentLoaded", init);
+-})();
+diff --git a/website/index.html b/website/index.html
+deleted file mode 100644
+index 84610b85ba2aa0414c801b8d523d228149970f61..0000000000000000000000000000000000000000
+--- a/website/index.html
++++ /dev/null
+@@ -1,728 +0,0 @@
+-<!doctype html>
+-<html lang="zh-CN">
+-  <head>
+-    <meta charset="utf-8" />
+-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+-    <meta
+-      name="description"
+-      content="叠号是开源的跨平台 AI 多账号隔离、多智能体群聊编排与本地/远程桌面操控工作台，支持 macOS、Windows、Android、iOS。"
+-    />
+-    <meta property="og:type" content="website" />
+-    <meta property="og:title" content="叠号 · AI 多账号与智能体协作工作台" />
+-    <meta
+-      property="og:description"
+-      content="原生多账号隔离、多 AI 群聊编排、内置大脑与本地/远程电脑操控、双向 MCP 桥接、四端内置 sing-box 代理池与零知识加密同步。"
+-    />
+-    <meta property="og:image" content="./assets/desktop-group-chat.png" />
+-    <meta name="theme-color" content="#eaf1fc" media="(prefers-color-scheme: light)" />
+-    <meta name="theme-color" content="#070d1a" media="(prefers-color-scheme: dark)" />
+-    <link rel="icon" href="./assets/app-logo.svg" type="image/svg+xml" />
+-    <link rel="preconnect" href="https://fonts.googleapis.com" />
+-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+-    <link
+-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+-      rel="stylesheet"
+-    />
+-    <link rel="stylesheet" href="./styles.css" />
+-    <title>叠号 · AI 多账号与智能体协作工作台</title>
+-  </head>
+-  <body>
+-    <div class="ambient-scene" aria-hidden="true">
+-      <div class="orb orb-1"></div>
+-      <div class="orb orb-2"></div>
+-      <div class="orb orb-3"></div>
+-      <div class="grain-layer"></div>
+-    </div>
+-
+-    <a class="skip-link" href="#main" data-i18n="skip">跳到主要内容</a>
+-
+-    <header class="site-header">
+-      <div class="wrap">
+-        <div class="header-glass glass-panel">
+-          <a class="brand" href="./" aria-label="叠号首页">
+-            <img src="./assets/app-logo.svg" width="32" height="32" alt="" />
+-            <span class="brand-name" data-i18n="brand">叠号</span>
+-            <span class="version-pill mono" id="release-version">v0.7.0</span>
+-          </a>
+-
+-          <nav class="site-nav" aria-label="主导航">
+-            <a href="#showcase" data-i18n="nav_showcase">实景</a>
+-            <a href="#capabilities" data-i18n="nav_capabilities">能力</a>
+-            <a href="./guide.html" data-i18n="nav_guide">教程</a>
+-            <a href="#security" data-i18n="nav_security">安全</a>
+-            <a href="#download" data-i18n="nav_download">下载</a>
+-            <a href="#faq" data-i18n="nav_faq">社群</a>
+-          </nav>
+-
+-          <div class="header-actions">
+-            <button
+-              class="icon-pill"
+-              id="lang-toggle"
+-              type="button"
+-              aria-label="切换语言"
+-              title="中文 / English"
+-            >
+-              EN
+-            </button>
+-            <button
+-              class="icon-pill"
+-              id="theme-toggle"
+-              type="button"
+-              aria-label="切换浅色或深色主题"
+-              title="切换主题"
+-            >
+-              <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+-                <circle cx="12" cy="12" r="4" />
+-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+-              </svg>
+-              <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+-              </svg>
+-            </button>
+-            <a
+-              class="icon-pill x-nav-pill"
+-              href="https://x.com/ldjx_7"
+-              target="_blank"
+-              rel="noreferrer"
+-              aria-label="X (@ldjx_7)"
+-              title="X · @ldjx_7"
+-            >
+-              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+-                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+-              </svg>
+-            </a>
+-            <a
+-              class="github-pill"
+-              href="https://github.com/ldjx7/multi-agent-account-manager"
+-              target="_blank"
+-              rel="noreferrer"
+-            >
+-              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+-                <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+-              </svg>
+-              <span>GitHub</span>
+-            </a>
+-          </div>
+-        </div>
+-      </div>
+-    </header>
+-
+-    <main id="main">
+-      <section class="hero" aria-labelledby="hero-title">
+-        <div class="wrap hero-grid">
+-          <div class="hero-copy reveal">
+-            <div class="eyebrow-pill glass-chip">
+-              <span class="pulse-dot" aria-hidden="true"></span>
+-              <span data-i18n="hero_badge">Tauri 2 四端原生 · Apache-2.0 开源</span>
+-            </div>
+-
+-            <h1 id="hero-title">
+-              <span data-i18n="hero_title_1">多号隔离，群智协同</span>
+-              <span class="gradient-ink" data-i18n="hero_title_2">一窗掌控。</span>
+-            </h1>
+-
+-            <p class="hero-description" data-i18n="hero_desc">
+-              系统级容器隔离每个 AI 账号，实时洞察额度并智能切号；把不同平台 AI 拉进同一群聊协作，更内置大脑、本地/远程电脑操控、双向 MCP 桥接与零知识多端实时同步。
+-            </p>
+-
+-            <div class="hero-actions">
+-              <a class="btn btn-primary" id="hero-download-btn" href="#download">
+-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+-                  <polyline points="7 10 12 15 17 10" />
+-                  <line x1="12" y1="15" x2="12" y2="3" />
+-                </svg>
+-                <span id="hero-download-label" data-i18n="hero_cta_primary">下载叠号</span>
+-              </a>
+-              <a class="btn btn-glass" href="./guide.html" data-i18n="hero_cta_guide">图文教程</a>
+-              <a
+-                class="btn btn-ghost"
+-                href="https://github.com/ldjx7/multi-agent-account-manager"
+-                target="_blank"
+-                rel="noreferrer"
+-                data-i18n="hero_cta_source"
+-              >
+-                查看源码 →
+-              </a>
+-            </div>
+-
+-            <ul class="hero-metrics" aria-label="核心指标">
+-              <li class="glass-chip">
+-                <strong>4 端原生</strong>
+-                <span data-i18n="metric_platforms">macOS · Win · 移动端</span>
+-              </li>
+-              <li class="glass-chip">
+-                <strong>10 项工具</strong>
+-                <span data-i18n="metric_tools">本地 / 远程电脑操控</span>
+-              </li>
+-              <li class="glass-chip">
+-                <strong>AES-256</strong>
+-                <span data-i18n="metric_crypto">零知识端到端同步</span>
+-              </li>
+-            </ul>
+-
+-            <div class="hero-social" aria-label="社交与交流入口">
+-              <a class="social-pill social-pill-x glass-chip" href="https://x.com/ldjx_7" target="_blank" rel="noreferrer">
+-                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+-                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+-                </svg>
+-                <span class="mono">@ldjx_7</span>
+-              </a>
+-              <a class="social-pill glass-chip" href="https://t.me/+MvesIGdQFGxiODk9" target="_blank" rel="noreferrer">
+-                <span>Telegram</span>
+-                <span aria-hidden="true">↗</span>
+-              </a>
+-              <a class="social-pill glass-chip" href="#faq">
+-                <span data-i18n="hero_social_group">QQ / 微信交流群</span>
+-                <span aria-hidden="true">↓</span>
+-              </a>
+-            </div>
+-          </div>
+-
+-          <div class="hero-stage reveal" style="--delay: 100ms">
+-            <div class="stage-backdrop-card" aria-hidden="true"></div>
+-            <figure class="glass-window">
+-              <figcaption class="window-chrome">
+-                <span class="traffic-lights" aria-hidden="true">
+-                  <i></i><i></i><i></i>
+-                </span>
+-                <span class="window-brand">
+-                  <img src="./assets/app-logo.svg" width="16" height="16" alt="" />
+-                  <span data-i18n="brand">叠号</span>
+-                </span>
+-                <span class="window-tag" data-i18n="hero_window_tag">多 AI 协同群聊</span>
+-              </figcaption>
+-              <img
+-                class="window-img"
+-                src="./assets/desktop-group-chat.png"
+-                width="2480"
+-                height="1600"
+-                alt="叠号桌面端多 AI 协同群聊界面"
+-                fetchpriority="high"
+-              />
+-            </figure>
+-
+-            <div class="float-badge float-top glass-panel" aria-hidden="true">
+-              <span class="badge-icon">⚡</span>
+-              <div>
+-                <strong data-i18n="float_1_title">协议直连加速</strong>
+-                <small data-i18n="float_1_desc">轻量直连 · 可切 WebView</small>
+-              </div>
+-            </div>
+-
+-            <div class="float-badge float-bottom glass-panel" aria-hidden="true">
+-              <span class="badge-icon">🖥️</span>
+-              <div>
+-                <strong data-i18n="float_2_title">本地 / 远程控电脑</strong>
+-                <small class="mono">Cmd/Ctrl+Shift+Esc</small>
+-              </div>
+-            </div>
+-          </div>
+-        </div>
+-      </section>
+-
+-      <section class="services-section" aria-labelledby="services-title">
+-        <div class="wrap">
+-          <div class="services-bar glass-panel reveal">
+-            <h2 id="services-title" data-i18n="services_title">内置支持与生态</h2>
+-            <ul class="service-pills">
+-              <li><img src="./assets/muse.png" width="20" height="20" alt="" /><span>Muse · Meta</span></li>
+-              <li><img src="./assets/hark.svg" width="20" height="20" alt="" /><span>Hark</span></li>
+-              <li><img src="./assets/cue.png" width="20" height="20" alt="" /><span>Cue · Manus</span></li>
+-              <li><img src="./assets/xiaodou.png" width="20" height="20" alt="" /><span>小豆 · 豆包</span></li>
+-              <li><img src="./assets/dot.png" width="20" height="20" alt="" /><span>ChatGPT · Dot</span></li>
+-              <li class="pill-text"><span class="dot-tag"></span><span>Instinct</span></li>
+-              <li class="pill-text"><span class="dot-tag"></span><span>Grok Bot</span></li>
+-              <li class="pill-text"><span class="dot-tag accent"></span><span data-i18n="service_ext">内置大脑 / API / CLI / 自定义站点</span></li>
+-            </ul>
+-          </div>
+-        </div>
+-      </section>
+-
+-      <section class="section showcase-section" id="showcase" aria-labelledby="showcase-title">
+-        <div class="wrap">
+-          <div class="section-head reveal">
+-            <p class="kicker" data-i18n="showcase_kicker">一窗多境 · 实景预览</p>
+-            <h2 id="showcase-title" data-i18n="showcase_title">登录态、额度、群聊与代理，一屏尽览</h2>
+-          </div>
+-
+-          <div class="showcase-shell glass-panel reveal" style="--delay: 80ms">
+-            <div class="segmented-tabs" role="tablist" aria-label="功能界面预览" data-tab-group="showcase">
+-              <div class="tab-slider" id="showcase-slider" aria-hidden="true"></div>
+-              <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-tab="group" data-i18n="tab_group">多 AI 群聊编排</button>
+-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="overview" data-i18n="tab_overview">账号总览与额度</button>
+-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="proxy" data-i18n="tab_proxy">四端代理池</button>
+-              <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="roles" data-i18n="tab_roles">Cue 多角色隔离</button>
+-            </div>
+-
+-            <div class="showcase-stage">
+-              <div class="showcase-info">
+-                <span class="showcase-tag mono" id="showcase-badge">GROUP ORCHESTRATION</span>
+-                <h3 id="showcase-heading" data-i18n="sc_group_title">把多个平台 AI 拉进同一个群，分工协作</h3>
+-                <p id="showcase-copy" data-i18n="sc_group_desc">
+-                  支持并行讨论、评审流、A2A 接力与指挥官派活（1–3 轮）四种协作模式。通过 @成员、@渠道、@全体精准点名，混编网页、协议直连、内置大脑与外部 API/CLI，附带多页 PDF 在线渲染与富媒体预览。
+-                </p>
+-                <ul class="showcase-points" id="showcase-points">
+-                  <li data-i18n="sc_group_p1">按渠道自动挑选剩余额度最高账号，失败自动冷却切换</li>
+-                  <li data-i18n="sc_group_p2">共享上下文、技能（Skills）、沉淀本轮结论与新话题隔离</li>
+-                  <li data-i18n="sc_group_p3">自定义服务平台与群聊列表排序，支持拖拽上传附件</li>
+-                </ul>
+-              </div>
+-
+-              <figure class="showcase-frame">
+-                <img
+-                  id="showcase-image"
+-                  src="./assets/desktop-group-chat.png"
+-                  width="2480"
+-                  height="1600"
+-                  alt="多 AI 群聊编排界面预览"
+-                  loading="lazy"
+-                />
+-              </figure>
+-            </div>
+-          </div>
+-        </div>
+-      </section>
+-
+-      <section class="section capabilities-section" id="capabilities" aria-labelledby="cap-title">
+-        <div class="wrap">
+-          <div class="section-head reveal">
+-            <p class="kicker" data-i18n="cap_kicker">v0.7.0 核心能力矩阵</p>
+-            <h2 id="cap-title" data-i18n="cap_title">不止是多开切号，更是一套智能体底座</h2>
+-          </div>
+-
+-          <div class="bento-grid">
+-            <article class="bento-card bento-wide glass-panel sheen-card reveal">
+-              <div class="card-top">
+-                <span class="card-badge" data-i18n="b1_badge">内置大脑 & Computer Use</span>
+-                <span class="mono card-meta">10 Tools · Local & Remote</span>
+-              </div>
+-              <h3 data-i18n="b1_title">本地与跨设备远程电脑操控</h3>
+-              <p data-i18n="b1_desc">
+-                配置 Magpie / OpenAI / OpenRouter / Gemini / DeepSeek / Ollama 作为内置大脑，或直接让 Muse / Hark / Cue 驱动桌面自动化。支持手机经自建实时同步端到端加密远程控电脑并回传文件。
+-              </p>
+-              <div class="chip-cloud">
+-                <span class="mini-glass mono">desktop_ui_tree</span>
+-                <span class="mini-glass mono">desktop_screenshot</span>
+-                <span class="mini-glass mono">desktop_mouse / keyboard</span>
+-                <span class="mini-glass mono">desktop_shell</span>
+-                <span class="mini-glass mono">desktop_file</span>
+-                <span class="mini-glass mono">desktop_send_file</span>
+-              </div>
+-            </article>
+-
+-            <article class="bento-card bento-narrow glass-panel sheen-card reveal" style="--delay: 80ms">
+-              <div class="card-top">
+-                <span class="card-badge" data-i18n="b2_badge">双向 MCP 桥接</span>
+-                <span class="mono card-meta">JSON-RPC 2.0</span>
+-              </div>
+-              <h3 data-i18n="b2_title">打通 Claude Code 与外部 MCP</h3>
+-              <p data-i18n="b2_desc">
+-                对外在 127.0.0.1 启动带 Bearer Token 鉴权的本地 HTTP MCP Server，一键复制配置供编码代理调用；对内支持 Stdio / HTTP 接入 Playwright、文件系统等外部 MCP 服务。
+-              </p>
+-              <div class="code-pill mono">http://127.0.0.1:PORT/mcp</div>
+-            </article>
+-
+-            <article class="bento-card bento-narrow glass-panel sheen-card reveal">
+-              <div class="card-top">
+-                <span class="card-badge" data-i18n="b3_badge">四端代理池</span>
+-                <span class="mono card-meta">Embedded sing-box</span>
+-              </div>
+-              <h3 data-i18n="b3_title">全端代理池与动态换 IP</h3>
+-              <p data-i18n="b3_desc">
+-                桌面与 iOS / Android 均内置原生 sing-box，支持 Clash/Base64 订阅、IPv6、绕过系统 TUN、Resin {account}/{session}/{rand} 动态换 IP 与前置线路二级链式代理。
+-              </p>
+-              <div class="chip-cloud">
+-                <span class="mini-glass">HTTP / HTTPS / SOCKS5</span>
+-                <span class="mini-glass">IPv6</span>
+-                <span class="mini-glass" data-i18n="b3_chip">一键换 IP</span>
+-              </div>
+-            </article>
+-
+-            <article class="bento-card bento-wide glass-panel sheen-card reveal" style="--delay: 80ms">
+-              <div class="card-top">
+-                <span class="card-badge" data-i18n="b4_badge">生态扩展 & 零知识同步</span>
+-                <span class="mono card-meta">WebSocket · WebDAV · IM</span>
+-              </div>
+-              <h3 data-i18n="b4_title">伴侣扩展、外部通道与实时同步</h3>
+-              <p data-i18n="b4_desc">
+-                内置 Chrome / Edge 侧栏伴侣扩展（自动热更新与网页自动化）；支持微信 iLink 扫码与 QQ 机器人随时远程对话；提供局域网扫码、Docker / Cloudflare Workers 一键自建实时同步、WebDAV 与 AI 可读写 Markdown 全局笔记本。
+-              </p>
+-              <div class="chip-cloud">
+-                <span class="mini-glass" data-i18n="b4_c1">Chrome / Edge 扩展</span>
+-                <span class="mini-glass" data-i18n="b4_c2">微信 iLink / QQ 机器人</span>
+-                <span class="mini-glass" data-i18n="b4_c3">Docker / CF Workers 同步</span>
+-                <span class="mini-glass" data-i18n="b4_c4">AI 全局笔记本</span>
+-              </div>
+-            </article>
+-          </div>
+-        </div>
+-      </section>
+-
+-      <section class="section guide-hub-section" id="guide" aria-labelledby="guide-title">
+-        <div class="wrap">
+-          <div class="guide-hub-head reveal">
+-            <div class="section-head" style="margin-bottom: 0">
+-              <p class="kicker" data-i18n="guide_kicker">功能介绍与图文使用教程</p>
+-              <h2 id="guide-title" data-i18n="guide_title">6 大模块 × 18 节实机图文手册</h2>
+-            </div>
+-            <a class="btn btn-primary" href="./guide.html" data-i18n="guide_open_page">打开完整图文教程 →</a>
+-          </div>
+-
+-          <div class="guide-hub-grid reveal" style="--delay: 80ms">
+-            <a class="guide-hub-card glass-panel" href="./guide.html#accounts">
+-              <div class="hub-card-top">
+-                <span class="step-num mono">01</span>
+-                <span class="hub-arrow" aria-hidden="true">↗</span>
+-              </div>
+-              <h3 data-i18n="gt_accounts">账号登录与 Cookie</h3>
+-              <p data-i18n="hub_c1_desc">系统容器隔离、ChatGPT Dot OAuth / 小豆直连、单双域 Cookie 导入与常规设置。</p>
+-            </a>
+-
+-            <a class="guide-hub-card glass-panel" href="./guide.html#group">
+-              <div class="hub-card-top">
+-                <span class="step-num mono">02</span>
+-                <span class="hub-arrow" aria-hidden="true">↗</span>
+-              </div>
+-              <h3 data-i18n="gt_group">多 AI 群聊与 Cue 角色</h3>
+-              <p data-i18n="hub_c2_desc">并行 / 评审 / A2A / 指挥官 4 种编排、@渠道自动切号、多页 PDF 与 Cue 角色绑定。</p>
+-            </a>
+-
+-            <a class="guide-hub-card glass-panel" href="./guide.html#proxy">
+-              <div class="hub-card-top">
+-                <span class="step-num mono">03</span>
+-                <span class="hub-arrow" aria-hidden="true">↗</span>
+-              </div>
+-              <h3 data-i18n="gt_proxy">四端代理池与独立 IP</h3>
+-              <p data-i18n="hub_c3_desc">四端内置 sing-box 订阅池、二级前置中转、Resin 动态换 IP 与 Clash Verge 分流脚本。</p>
+-            </a>
+-
+-            <a class="guide-hub-card glass-panel" href="./guide.html#sync">
+-              <div class="hub-card-top">
+-                <span class="step-num mono">04</span>
+-                <span class="hub-arrow" aria-hidden="true">↗</span>
+-              </div>
+-              <h3 data-i18n="gt_sync">多端同步与移动端</h3>
+-              <p data-i18n="hub_c4_desc">局域网扫码直传、CF 加密中转、Docker / CF 自建实时同步、WebDAV 与 .maam 快照。</p>
+-            </a>
+-
+-            <a class="guide-hub-card glass-panel" href="./guide.html#brain">
+-              <div class="hub-card-top">
+-                <span class="step-num mono">05</span>
+-                <span class="hub-arrow" aria-hidden="true">↗</span>
+-              </div>
+-              <h3 data-i18n="gt_brain">大脑 · 控电脑 · MCP</h3>
+-              <p data-i18n="hub_c5_desc">6 大模型预设、10 项桌面操控工具与急停、手机远程控电脑、双向 MCP 桥接配置。</p>
+-            </a>
+-
+-            <a class="guide-hub-card glass-panel" href="./guide.html#ecosystem">
+-              <div class="hub-card-top">
+-                <span class="step-num mono">06</span>
+-                <span class="hub-arrow" aria-hidden="true">↗</span>
+-              </div>
+-              <h3 data-i18n="gt_ecosystem">伴侣扩展 · 通道 · 笔记</h3>
+-              <p data-i18n="hub_c6_desc">Chrome / Edge 伴侣扩展配对与热更新、微信 iLink / QQ 机器人、AI 全局笔记本。</p>
+-            </a>
+-          </div>
+-        </div>
+-      </section>
+-
+-      <section class="section security-section" id="security" aria-labelledby="security-title">
+-        <div class="wrap">
+-          <div class="section-head reveal">
+-            <p class="kicker" data-i18n="sec_kicker">安全与隐私架构</p>
+-            <h2 id="security-title" data-i18n="sec_title">你的账号凭据，始终只留在本地掌控</h2>
+-          </div>
+-
+-          <div class="trust-grid">
+-            <article class="trust-card glass-panel reveal">
+-              <div class="trust-num mono">01</div>
+-              <h3 data-i18n="sec_1_t">系统原生容器隔离</h3>
+-              <p data-i18n="sec_1_d">macOS / iOS 使用独立 UUID WKWebsiteDataStore，Windows 使用独立 WebView2 目录，Android 使用 MULTI_PROFILE，彻底隔离 Cookie 与存储。</p>
+-            </article>
+-
+-            <article class="trust-card glass-panel reveal" style="--delay: 70ms">
+-              <div class="trust-num mono">02</div>
+-              <h3 data-i18n="sec_2_t">零知识 AES-256-GCM</h3>
+-              <p data-i18n="sec_2_d">局域网直传、可选中转与自建同步服务全程本地端到端加密，密钥仅存在于二维码片段或你的口令中，服务端只存密文。</p>
+-            </article>
+-
+-            <article class="trust-card glass-panel reveal" style="--delay: 140ms">
+-              <div class="trust-num mono">03</div>
+-              <h3 data-i18n="sec_3_t">分级审批与一键急停</h3>
+-              <p data-i18n="sec_3_d">电脑操控与浏览器自动化内置安全黑名单，涉及 Shell、写文件、付款与删除等高危操作强制人工确认，按 Cmd/Ctrl+Shift+Esc 即刻急停。</p>
+-            </article>
+-
+-            <article class="trust-card glass-panel reveal" style="--delay: 210ms">
+-              <div class="trust-num mono">04</div>
+-              <h3 data-i18n="sec_4_t">开源可审计与哈希校验</h3>
+-              <p data-i18n="sec_4_d">基于 Apache-2.0 协议全部开源，GitHub Actions 透明构建四端产物，应用内覆盖更新均通过 SHA-256 哈希校验。</p>
+-            </article>
+-          </div>
+-        </div>
+-      </section>
+-
+-      <section class="section download-section" id="download" aria-labelledby="download-title">
+-        <div class="wrap">
+-          <div class="download-vault glass-panel reveal">
+-            <div class="download-head">
+-              <div>
+-                <p class="kicker" data-i18n="dl_kicker">立即体验</p>
+-                <h2 id="download-title" data-i18n="dl_title">下载叠号全平台安装包</h2>
+-                <p class="download-sub" data-i18n="dl_sub">覆盖升级完整保留已有账号与登录态，自动匹配当前设备推荐包。</p>
+-              </div>
+-              <div class="download-links">
+-                <a
+-                  class="btn btn-glass"
+-                  href="https://github.com/ldjx7/multi-agent-account-manager/releases"
+-                  target="_blank"
+-                  rel="noreferrer"
+-                  data-i18n="dl_releases"
+-                >
+-                  全部发布记录 →
+-                </a>
+-              </div>
+-            </div>
+-
+-            <ul class="download-grid">
+-              <li class="dl-card glass-subcard" data-os="macos">
+-                <div class="dl-card-top">
+-                  <span class="dl-ext mono">DMG</span>
+-                  <span class="dl-rec-badge" data-i18n="dl_rec">推荐</span>
+-                </div>
+-                <h3>macOS</h3>
+-                <p data-i18n="dl_macos_req">macOS 14+ · Apple Silicon & Intel 通用包</p>
+-                <a
+-                  class="btn btn-primary dl-btn"
+-                  href="https://github.com/ldjx7/multi-agent-account-manager/releases/latest/download/account-manager-macos-universal.dmg"
+-                  data-i18n="dl_macos_btn"
+-                >
+-                  下载 DMG
+-                </a>
+-              </li>
+-
+-              <li class="dl-card glass-subcard" data-os="windows">
+-                <div class="dl-card-top">
+-                  <span class="dl-ext mono">EXE</span>
+-                  <span class="dl-rec-badge" data-i18n="dl_rec">推荐</span>
+-                </div>
+-                <h3>Windows</h3>
+-                <p data-i18n="dl_win_req">Windows 10 / 11 · x64 安装程序</p>
+-                <a
+-                  class="btn btn-primary dl-btn"
+-                  href="https://github.com/ldjx7/multi-agent-account-manager/releases/latest/download/account-manager-windows-x64-setup.exe"
+-                  data-i18n="dl_win_btn"
+-                >
+-                  下载安装包
+-                </a>
+-              </li>
+-
+-              <li class="dl-card glass-subcard" data-os="android">
+-                <div class="dl-card-top">
+-                  <span class="dl-ext mono">APK</span>
+-                  <span class="dl-rec-badge" data-i18n="dl_rec">推荐</span>
+-                </div>
+-                <h3>Android</h3>
+-                <p data-i18n="dl_android_req">Android 7.0+ · 通用 ABI（内置 sing-box）</p>
+-                <a
+-                  class="btn btn-primary dl-btn"
+-                  href="https://github.com/ldjx7/multi-agent-account-manager/releases/latest/download/account-manager-android-universal-release.apk"
+-                  data-i18n="dl_android_btn"
+-                >
+-                  下载 APK
+-                </a>
+-              </li>
