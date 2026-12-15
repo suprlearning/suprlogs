@@ -6,19 +6,19 @@ use tauri::AppHandle;
 use tauri::Emitter;
 use url::Url;
 
-// Suprlogs intentionally has no upstream update source. Configure these at
-// build time only after the Suprlogs repository and release pipeline exist.
+// Suprlogs updates come from its own repository, never from upstream.
+// Build-time env vars can still override these defaults.
 const LATEST_MANIFEST_URL: &str = match option_env!("SUPRLOGS_UPDATE_MANIFEST_URL") {
   Some(v) => v,
   None => "",
 };
 const GITHUB_LATEST_API_URL: &str = match option_env!("SUPRLOGS_UPDATE_API_URL") {
   Some(v) => v,
-  None => "",
+  None => "https://api.github.com/repos/suprlearning/suprlogs/releases/latest",
 };
 const RELEASES_PAGE_URL: &str = match option_env!("SUPRLOGS_RELEASES_PAGE_URL") {
   Some(v) => v,
-  None => "",
+  None => "https://github.com/suprlearning/suprlogs/releases",
 };
 
 static UPDATE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);

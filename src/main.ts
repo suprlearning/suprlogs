@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { invoke } from "@tauri-apps/api/core";
+import QRCode from "qrcode";
 import { listen } from "@tauri-apps/api/event";
 import { escapeHtml, getLanguage, setLanguage, t, tBackend, tHtml } from "./i18n";
 
@@ -474,6 +475,7 @@ type ModalMode =
       error?: string;
     }
   | { kind: "update" }
+  | { kind: "donation"; source: "auto" | "about" }
   | { kind: "community"; loading: boolean; data: CommunityQrInfo | null; error?: string }
   | { kind: "cue-auth"; providerId?: ProviderId; uuid: string }
   | {
@@ -3252,7 +3254,7 @@ async function openCommunityModal(force = false): Promise<void> {
 }
 
 function renderAppLogoSvg(className: string): string {
-  return `<svg class="${className}" viewBox="0 0 512 512" aria-label="Suprlogs" role="img"><rect x="20" y="20" width="472" height="472" rx="112" fill="#1556E8"/><rect x="127" y="130" width="302" height="210" rx="36" fill="#65DED0"/><rect x="83" y="172" width="302" height="210" rx="36" fill="#F7FAFF"/><circle cx="234" cy="247" r="33" fill="#1556E8"/><path d="M 167 333 C 167 308 190 290 220 290 H 248 C 278 290 301 308 301 333 Q 301 342 292 342 H 176 Q 167 342 167 333 Z" fill="#1556E8"/></svg>`;
+  return `<svg class="${className}" viewBox="0 0 108 108" aria-label="Suprlogs" role="img"><defs><clipPath id="suprlogs-logo-clip"><rect x="0" y="0" width="108" height="108" rx="24"/></clipPath></defs><g clip-path="url(#suprlogs-logo-clip)"><rect x="0" y="0" width="108" height="108" fill="#0B2A4A"/><path fill="#0E7490" d="M0,78 Q36,58 62,76 Q88,94 108,80 L108,108 L0,108 Z"/><path fill="#38BDF8" d="M38,26 L74,26 Q80,26 80,32 L80,62 Q80,68 74,68 L38,68 Q32,68 32,62 L32,32 Q32,26 38,26 Z"/><path fill="#FFFFFF" d="M30,40 L66,40 Q72,40 72,46 L72,76 Q72,82 66,82 L30,82 Q24,82 24,76 L24,46 Q24,40 30,40 Z"/><path fill="#0B2A4A" d="M58,52 Q56,48 51,48 Q45,48 45,53 Q45,57 50,58 L54,59 Q60,60 60,66 Q60,73 51,73 Q43,73 41,66 L47,65 Q48,68 52,68 Q56,68 56,65 Q56,62 51,61 L47,60 Q41,58 41,53 Q41,45 51,45 Q59,45 61,51 Z"/><path fill="#F59E0B" d="M74,34 L76.2,39.4 L82,39.8 L77.5,43.4 L79,49 L74,45.8 L69,49 L70.5,43.4 L66,39.8 L71.8,39.4 Z"/></g></svg>`;
 }
 
 function normalizeCloudProviderUi(provider?: CloudSyncProvider | null): "self_hosted" | "webdav" {
@@ -5944,6 +5946,181 @@ if (typeof document !== "undefined") {
   );
 }
 
+
+// ---- Suprlogs donation popup (QRIS) ----
+// Rule: never on first install. Eligible once the app has been used for
+// 3 days since first open OR opened 5 times, whichever comes first, then
+// at most once per day until donated. "Sudah donasi" hides it forever;
+// "Nanti saja" snoozes it for 7 days; plain dismiss only counts as
+// today's showing. No donation tracking.
+const DONATION_STORAGE_KEY = "suprlogs_donation_v1";
+type DonationState = {
+  firstSeenAt: number;
+  openCount: number;
+  donated: boolean;
+  snoozeUntil: number;
+  lastShownAt: number;
+};
+function loadDonationState(): DonationState {
+  try {
+    const raw = localStorage.getItem(DONATION_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<DonationState>;
+      return {
+        firstSeenAt: typeof parsed.firstSeenAt === "number" ? parsed.firstSeenAt : Date.now(),
+        openCount: typeof parsed.openCount === "number" ? parsed.openCount : 0,
+        donated: parsed.donated === true,
+        snoozeUntil: typeof parsed.snoozeUntil === "number" ? parsed.snoozeUntil : 0,
+        lastShownAt: typeof parsed.lastShownAt === "number" ? parsed.lastShownAt : 0,
+      };
+    }
+  } catch {
+  }
+  return { firstSeenAt: Date.now(), openCount: 0, donated: false, snoozeUntil: 0, lastShownAt: 0 };
+}
+function saveDonationState(state: DonationState): void {
+  try {
+    localStorage.setItem(DONATION_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+  }
+}
+function snoozeDonationPopup(): void {
+  const state = loadDonationState();
+  if (state.donated) return;
+  state.snoozeUntil = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  saveDonationState(state);
+}
+
+// QRIS dinamis via Cloudflare Worker (QRIN). Ganti URL ini setelah Worker
+// ter-deploy; sesuaikan juga connect-src di src-tauri/tauri.conf.json.
+const DONATION_WORKER_BASE_URL = "https://suprlogs-donasi.kangyusmedia.workers.dev";
+let donationPollTimer: number | null = null;
+let donationCountdownTimer: number | null = null;
+
+function stopDonationTimers(): void {
+  if (donationPollTimer !== null) window.clearInterval(donationPollTimer);
+  if (donationCountdownTimer !== null) window.clearInterval(donationCountdownTimer);
+  donationPollTimer = null;
+  donationCountdownTimer = null;
+}
+
+function formatRupiah(amount: number): string {
+  return "Rp" + amount.toLocaleString("id-ID");
+}
+
+function showDonationStaticFallback(message: string): void {
+  const area = document.querySelector<HTMLElement>("#donation-dynamic");
+  if (!area) return;
+  area.innerHTML = `
+    <div class="donation-status-text">${escapeHtml(message)}</div>
+    <img class="donation-qris-img" src="/qris-donasi.png" alt="QRIS" />
+  `;
+}
+
+async function createDynamicDonation(amount: number): Promise<void> {
+  const area = document.querySelector<HTMLElement>("#donation-dynamic");
+  const button = document.querySelector<HTMLButtonElement>("#donation-create-btn");
+  if (!area || !button) return;
+  stopDonationTimers();
+  button.disabled = true;
+  area.innerHTML = `<div class="donation-status-text">${tHtml("正在生成 QRIS…")}</div>`;
+  try {
+    const response = await fetch(`${DONATION_WORKER_BASE_URL}/donasi/buat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as {
+      ref: string;
+      qris_data: string;
+      merchant_name: string;
+      amount: number;
+      expires_at: string;
+    };
+    area.innerHTML = `
+      <canvas id="donation-qr-canvas" class="donation-qr-canvas" width="260" height="260"></canvas>
+      <div class="donation-status-text">${escapeHtml(data.merchant_name || "")} · ${escapeHtml(formatRupiah(data.amount))}</div>
+      <div class="donation-status-text" id="donation-countdown"></div>
+      <div class="donation-status-text">${tHtml("扫码后请稍等，付款成功后此窗口会自动确认。")}</div>
+    `;
+    const canvas = document.querySelector<HTMLCanvasElement>("#donation-qr-canvas");
+    if (canvas) {
+      await QRCode.toCanvas(canvas, data.qris_data, { width: 260, margin: 2 });
+    }
+    let expiresAt = Date.parse(data.expires_at.replace(" ", "T"));
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      expiresAt = Date.now() + 30 * 60 * 1000;
+    }
+    const tickCountdown = () => {
+      const el = document.querySelector<HTMLElement>("#donation-countdown");
+      if (!el) {
+        stopDonationTimers();
+        return;
+      }
+      const remain = Math.max(0, expiresAt - Date.now());
+      const minutes = Math.floor(remain / 60000);
+      const seconds = Math.floor((remain % 60000) / 1000);
+      el.textContent = t("二维码将在 {0} 后过期", `${minutes}:${String(seconds).padStart(2, "0")}`);
+      if (remain <= 0) {
+        stopDonationTimers();
+        el.textContent = t("二维码已过期，请重新生成。");
+        button.disabled = false;
+      }
+    };
+    tickCountdown();
+    donationCountdownTimer = window.setInterval(tickCountdown, 1000);
+    donationPollTimer = window.setInterval(async () => {
+      if (!document.querySelector("#donation-dynamic")) {
+        stopDonationTimers();
+        return;
+      }
+      try {
+        const statusResponse = await fetch(
+          `${DONATION_WORKER_BASE_URL}/donasi/status?ref=${encodeURIComponent(data.ref)}`,
+        );
+        if (!statusResponse.ok) return;
+        const statusData = (await statusResponse.json()) as { status: string };
+        if (statusData.status === "success") {
+          stopDonationTimers();
+          const state = loadDonationState();
+          state.donated = true;
+          saveDonationState(state);
+          area.innerHTML = `<div class="donation-status-text donation-thanks">${tHtml("捐赠已收到，谢谢你的支持！🙏")}</div>`;
+          button.disabled = true;
+        } else if (statusData.status === "expired" || statusData.status === "failed") {
+          stopDonationTimers();
+          area.innerHTML = `<div class="donation-status-text">${tHtml("二维码已过期，请重新生成。")}</div>`;
+          button.disabled = false;
+        }
+      } catch {
+        // Jaringan sesaat gagal: polling berikutnya mencoba lagi.
+      }
+    }, 3000);
+  } catch {
+    showDonationStaticFallback(
+      t("动态 QRIS 暂时不可用，你仍可扫描下面的静态 QRIS 捐赠。"),
+    );
+    button.disabled = false;
+  }
+}
+async function maybeShowDonationPopup(): Promise<void> {
+  const state = loadDonationState();
+  state.openCount += 1;
+  saveDonationState(state);
+  if (state.donated) return;
+  const now = Date.now();
+  if (now < state.snoozeUntil) return;
+  const usedThreeDays = now - state.firstSeenAt >= 3 * 24 * 60 * 60 * 1000;
+  const openedFiveTimes = state.openCount >= 5;
+  if (!usedThreeDays && !openedFiveTimes) return;
+  if (now - state.lastShownAt < 24 * 60 * 60 * 1000) return;
+  if (modal.kind !== "none") return;
+  state.lastShownAt = now;
+  saveDonationState(state);
+  await setModal({ kind: "donation", source: "auto" });
+}
+
 async function closeCurrentModal(): Promise<void> {
   const prev = modalReturnStack.pop();
   if (prev) {
@@ -6174,7 +6351,7 @@ function renderUpdateModal(): string {
       </div>
     `;
   } else if (res) {
-    const noteText = res.releaseNotes.trim();
+    const noteText = tBackend(res.releaseNotes.trim());
     if (hasUpdate) {
       bodyHtml += `<div class="update-notes">${escapeHtml(noteText || t("包含稳定性改进与问题修复。"))}</div>`;
       if (!res.downloadUrl) {
@@ -6295,6 +6472,29 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
   if (modal.kind === "update") {
     return renderUpdateModal();
   }
+  if (modal.kind === "donation") {
+    return `
+      <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
+        <div class="modal-card donation-modal-card">
+          <div class="modal-title">${tHtml("请喝咖啡")}</div>
+          <div class="modal-desc">${tHtml("Suprlogs 对 diMUSEin 用户免费。如果它帮到了你，想请喝杯咖啡支持继续更新，欢迎扫这个 QRIS，金额随意。🙏")}</div>
+          <div class="donation-amount-row">
+            ${[10000, 30000, 50000].map((value) => `<button class="btn donation-amount-chip" type="button" data-donation-amount="${value}">${value / 1000}rb</button>`).join("")}
+          </div>
+          <div class="donation-amount-row">
+            <input id="donation-amount-input" class="donation-amount-input" type="number" min="1000" step="1000" value="10000" aria-label="${tHtml("捐赠金额（印尼盾）")}" />
+            <button id="donation-create-btn" class="btn primary" type="button">${tHtml("生成捐赠 QRIS")}</button>
+          </div>
+          <div class="donation-hint">${tHtml("最低 Rp1.000，金额自由填写。")}</div>
+          <div id="donation-dynamic"></div>
+          <div class="modal-footer">
+            <button id="donation-later-btn" class="btn" type="button">${tHtml("以后再说")}</button>
+            <button id="donation-done-btn" class="btn primary" type="button">${tHtml("已捐赠")}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
   if (modal.kind === "community") {
     const info = modal.data;
     return `
@@ -6307,6 +6507,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           ${modal.error ? `<div class="update-error-box" role="alert">${escapeHtml(tBackend(modal.error))}</div>` : ""}
           <div class="modal-footer">
             <button id="modal-cancel-btn" class="btn" type="button">${tHtml("关闭")}</button>
+            <button id="community-donate-btn" class="btn" type="button">${tHtml("请喝咖啡")}</button>
             <button id="community-open-github-btn" class="btn primary" data-github-url="${escapeHtml(info?.githubUrl || "https://github.com/ldjx7/multi-agent-account-manager")}" type="button">${tHtml("原作者仓库")}</button>
           </div>
         </div>
@@ -6693,7 +6894,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           </div>
           <div class="sync-section">
             <div class="sync-section-title">${tHtml("导入并解密备份")}</div>
-            <input id="sync-file-picker" class="sync-file-input" type="file" accept=".maam,.json,application/json,text/plain" ${busyAny ? "disabled" : ""} />
+            <div class="sync-file-picker-row"><label class="btn sync-file-picker-btn" for="sync-file-picker">${tHtml("选择备份文件")}</label><span class="sync-file-picker-name">${escapeHtml(modal.fileImportFileName || t("未选择任何文件"))}</span><input id="sync-file-picker" class="sync-file-input" type="file" accept=".suprlogs,.maam,.json,application/json,text/plain" ${busyAny ? "disabled" : ""} hidden /></div>
             ${modal.fileImportFileName ? `<div class="modal-hint">${tHtml("已读取文件：{0}", escapeHtml(modal.fileImportFileName))}</div>` : ""}
             <textarea id="sync-file-import-json" class="modal-textarea compact-cookie-textarea" rows="3" placeholder="${tHtml("或直接在此粘贴 .maam 加密备份全文")}" spellcheck="false" ${busyAny ? "disabled" : ""}>${escapeHtml(modal.fileImportJsonDraft)}</textarea>
             <div class="sync-inline-row">
@@ -7603,7 +7804,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       `;
     } else if (kModal.tab === "skills") {
       const presetsHtml = GROUP_SKILL_PRESETS.map((p, idx) => {
-        const added = kModal.skillsDraft.some((s) => s.name === p.name);
+        const added = kModal.skillsDraft.some((s) => s.name === t(p.name) || s.name === p.name);
         return `<button class="skill-preset-chip" data-add-skill-preset="${idx}" type="button" title="${escapeHtml(t(p.description))}" ${saving || added ? "disabled" : ""}>${added ? "✓" : "+"} ${escapeHtml(t(p.name))}</button>`;
       }).join("");
 
@@ -13591,7 +13792,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       webdavUrlDraft: state.settings.webdav?.url ?? "",
       webdavUserDraft: state.settings.webdav?.username ?? "",
       webdavPassDraft: state.settings.webdav?.password ?? "",
-      webdavFilenameDraft: state.settings.webdav?.filename || "maam-sync.maam",
+      webdavFilenameDraft: state.settings.webdav?.filename || "suprlogs-sync.suprlogs",
       cloudAuthHeaderDraft: state.settings.webdav?.authHeaderName ?? "",
       cloudAuthTokenDraft: state.settings.webdav?.authToken ?? "",
       cloudGistIdDraft: state.settings.webdav?.gistId ?? "",
@@ -14430,6 +14631,41 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
 
 
+
+  document.querySelector("#community-donate-btn")?.addEventListener("click", async () => {
+    await setModal({ kind: "donation", source: "about" });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-donation-amount]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const input = document.querySelector<HTMLInputElement>("#donation-amount-input");
+      if (input) input.value = chip.dataset.donationAmount || "10000";
+    });
+  });
+
+  document.querySelector("#donation-create-btn")?.addEventListener("click", async () => {
+    const input = document.querySelector<HTMLInputElement>("#donation-amount-input");
+    const amount = Math.floor(Number(input?.value || "0"));
+    if (!Number.isFinite(amount) || amount < 1000) {
+      showDonationStaticFallback(t("最低 Rp1.000，金额自由填写。"));
+      return;
+    }
+    await createDynamicDonation(amount);
+  });
+
+  document.querySelector("#donation-done-btn")?.addEventListener("click", async () => {
+    stopDonationTimers();
+    const donationState = loadDonationState();
+    donationState.donated = true;
+    saveDonationState(donationState);
+    await setModal({ kind: "none" });
+  });
+
+  document.querySelector("#donation-later-btn")?.addEventListener("click", async () => {
+    stopDonationTimers();
+    snoozeDonationPopup();
+    await setModal({ kind: "none" });
+  });
 
   document.querySelector("#community-open-github-btn")?.addEventListener("click", async (ev) => {
     const url = (ev.currentTarget as HTMLButtonElement).dataset.githubUrl;
@@ -16199,7 +16435,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     cur.webdavUrlDraft = w.url ?? "";
     cur.webdavUserDraft = w.username ?? "";
     cur.webdavPassDraft = w.password ?? "";
-    cur.webdavFilenameDraft = w.filename || "maam-sync.maam";
+    cur.webdavFilenameDraft = w.filename || "suprlogs-sync.suprlogs";
     cur.cloudAuthHeaderDraft = w.authHeaderName ?? "";
     cur.cloudAuthTokenDraft = w.authToken ?? "";
     cur.cloudGistIdDraft = w.gistId ?? "";
@@ -16240,7 +16476,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
               url: state.settings.webdav.url ?? "",
               username: state.settings.webdav.username ?? "",
               password: state.settings.webdav.password ?? "",
-              filename: state.settings.webdav.filename || "maam-sync.maam",
+              filename: state.settings.webdav.filename || "suprlogs-sync.suprlogs",
               authHeaderName: state.settings.webdav.authHeaderName ?? "",
               authToken: state.settings.webdav.authToken ?? "",
               gistId: state.settings.webdav.gistId ?? "",
@@ -16250,7 +16486,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
               url: "",
               username: "",
               password: "",
-              filename: "maam-sync.maam",
+              filename: "suprlogs-sync.suprlogs",
               authHeaderName: "",
               authToken: "",
               gistId: "",
@@ -19857,7 +20093,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const idx = Number(btn.dataset.addSkillPreset ?? "-1");
       const preset = GROUP_SKILL_PRESETS[idx];
       if (!preset) return;
-      if (modal.skillsDraft.some((s) => s.name === preset.name)) return;
+      if (modal.skillsDraft.some((s) => s.name === t(preset.name) || s.name === preset.name)) return;
       if (modal.skillsDraft.length >= 30) {
         modal.error = t("单个群聊最多支持 30 个共享技能");
         render();
@@ -19865,9 +20101,9 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       }
       modal.skillsDraft.push({
         id: `skill_${Date.now()}_${idx}`,
-        name: preset.name,
-        description: preset.description,
-        content: preset.content,
+        name: t(preset.name),
+        description: t(preset.description),
+        content: t(preset.content),
         enabled: true,
       });
       modal.error = undefined;
@@ -22401,6 +22637,9 @@ async function bootstrap(): Promise<void> {
   setTimeout(() => {
     void runCheckForUpdates(true);
   }, 3000);
+  setTimeout(() => {
+    void maybeShowDonationPopup();
+  }, 4500);
   window.setInterval(() => {
     void maybeAutoCheckForUpdates();
   }, 30 * 60 * 1000);

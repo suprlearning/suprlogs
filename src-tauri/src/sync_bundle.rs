@@ -1315,7 +1315,7 @@ pub fn is_cloud_sync_config_uri(raw: &str) -> bool {
 pub fn normalize_cloud_filename(raw: Option<&str>) -> String {
   let clean = raw.unwrap_or("").trim().trim_matches('/');
   if clean.is_empty() {
-    "maam-sync.maam".to_string()
+    "suprlogs-sync.suprlogs".to_string()
   } else {
     clean.to_string()
   }
@@ -1414,7 +1414,7 @@ pub fn normalize_cloudflare_slot_target(
 pub fn normalize_github_gist_filename(raw: Option<&str>) -> Result<String, String> {
   let name = normalize_cloud_filename(raw);
   if name.contains('/') || name.contains('\\') || name == "." || name == ".." {
-    return Err("GitHub Gist 文件名只能为单级文件名（如 maam-sync.maam）".to_string());
+    return Err("GitHub Gist 文件名只能为单级文件名（如 suprlogs-sync.suprlogs）".to_string());
   }
   Ok(name)
 }
@@ -1522,7 +1522,7 @@ pub fn decode_cloud_sync_config_uri(raw: &str) -> Result<CloudSyncSharePayload, 
   }
   payload.auto_push_interval_mins = payload.auto_push_interval_mins.clamp(1, 1440);
   if payload.filename.trim().is_empty() {
-    payload.filename = "maam-sync.maam".to_string();
+    payload.filename = "suprlogs-sync.suprlogs".to_string();
   }
   let req_cfg = CloudSyncRequestConfig {
     provider: payload.provider,
@@ -2095,7 +2095,7 @@ pub fn normalize_webdav_target(
 ) -> Result<(String, String, String), String> {
   let trimmed_url = raw_url.trim();
   if trimmed_url.is_empty() {
-    return Err("请填写 WebDAV 服务地址（如 https://dav.jianguoyun.com/dav/）".to_string());
+    return Err("请填写 WebDAV 服务地址（如 https://cloud.example.com/remote.php/dav/files/用户名/）".to_string());
   }
   let mut parsed = Url::parse(trimmed_url).map_err(|_| "WebDAV 服务地址格式无效".to_string())?;
   let scheme = parsed.scheme().to_ascii_lowercase();
@@ -2118,7 +2118,7 @@ pub fn normalize_webdav_target(
 
   let raw_file = raw_filename.unwrap_or("").trim();
   let mut clean_filename = if raw_file.is_empty() {
-    "maam-sync.maam".to_string()
+    "suprlogs-sync.suprlogs".to_string()
   } else {
     raw_file.trim_matches('/').to_string()
   };
@@ -2129,8 +2129,11 @@ pub fn normalize_webdav_target(
   clean_filename = parts.join("/");
 
   let path_str = parsed.path().trim_end_matches('/').to_string();
-  if path_str.to_ascii_lowercase().ends_with(".maam")
-    && (raw_file.is_empty() || raw_file.eq_ignore_ascii_case("maam-sync.maam"))
+  let lower_path = path_str.to_ascii_lowercase();
+  if (lower_path.ends_with(".maam") || lower_path.ends_with(".suprlogs"))
+    && (raw_file.is_empty()
+      || raw_file.eq_ignore_ascii_case("maam-sync.maam")
+      || raw_file.eq_ignore_ascii_case("suprlogs-sync.suprlogs"))
   {
     if let Some((parent, leaf)) = path_str.rsplit_once('/') {
       parsed.set_path(&format!("{}/", parent));

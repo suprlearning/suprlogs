@@ -25,7 +25,7 @@ fn default_silent_sync_interval_mins() -> u16 {
 }
 
 fn default_webdav_filename() -> String {
-  "maam-sync.maam".to_string()
+  "suprlogs-sync.suprlogs".to_string()
 }
 
 fn default_auto_push_interval_mins() -> u16 {
@@ -1205,28 +1205,68 @@ pub fn default_prompt_templates() -> Vec<PromptTemplate> {
     PromptTemplate {
       id: "builtin-sum".to_string(),
       shortcut: "sum".to_string(),
-      title: "总结核心要点".to_string(),
-      content: "请用条理清晰的分点方式总结以上内容的核心结论、关键数据与待办事项：\n".to_string(),
+      title: "Ringkasan poin penting".to_string(),
+      content: "Ringkas isi berikut dalam poin-poin yang rapi: kesimpulan utama, data kunci, dan hal yang perlu ditindaklanjuti:\n".to_string(),
     },
     PromptTemplate {
       id: "builtin-tr".to_string(),
       shortcut: "tr".to_string(),
-      title: "中英专业翻译".to_string(),
-      content: "请将以下内容自然准确地翻译为简体中文（如原文已是中文则译为地道英文），保留专业术语：\n".to_string(),
+      title: "Terjemahkan ke Bahasa Indonesia".to_string(),
+      content: "Terjemahkan teks berikut ke Bahasa Indonesia yang alami dan akurat (jika teks aslinya sudah Bahasa Indonesia, terjemahkan ke Bahasa Inggris yang natural). Pertahankan istilah teknisnya:\n".to_string(),
     },
     PromptTemplate {
       id: "builtin-code".to_string(),
       shortcut: "code".to_string(),
-      title: "代码审查与优化".to_string(),
-      content: "请审查以下代码或报错信息，指出潜在 bug、性能隐患并给出直接可运行的修改方案：\n".to_string(),
+      title: "Periksa dan perbaiki kode".to_string(),
+      content: "Periksa kode atau pesan error berikut. Tunjukkan bug potensial dan masalah kinerjanya, lalu berikan perbaikan yang bisa langsung dijalankan:\n".to_string(),
     },
     PromptTemplate {
       id: "builtin-polish".to_string(),
       shortcut: "polish".to_string(),
-      title: "润色与精简表达".to_string(),
-      content: "请在不改变原意的前提下润色以下文案，使表达更简洁、专业且重点突出：\n".to_string(),
+      title: "Rapikan tulisan".to_string(),
+      content: "Rapikan tulisan berikut tanpa mengubah maknanya, supaya lebih ringkas, profesional, dan poin utamanya menonjol:\n".to_string(),
     },
   ]
+}
+
+/// Suprlogs: replace untouched upstream (Mandarin) builtin prompt templates
+/// with the Indonesian defaults. Entries the user edited (title or content
+/// differs from the upstream original) are left exactly as they are.
+pub fn migrate_builtin_prompt_templates(templates: &mut [PromptTemplate]) {
+  const UPSTREAM_BUILTINS: [(&str, &str, &str); 4] = [
+    (
+      "builtin-sum",
+      "总结核心要点",
+      "请用条理清晰的分点方式总结以上内容的核心结论、关键数据与待办事项：\n",
+    ),
+    (
+      "builtin-tr",
+      "中英专业翻译",
+      "请将以下内容自然准确地翻译为简体中文（如原文已是中文则译为地道英文），保留专业术语：\n",
+    ),
+    (
+      "builtin-code",
+      "代码审查与优化",
+      "请审查以下代码或报错信息，指出潜在 bug、性能隐患并给出直接可运行的修改方案：\n",
+    ),
+    (
+      "builtin-polish",
+      "润色与精简表达",
+      "请在不改变原意的前提下润色以下文案，使表达更简洁、专业且重点突出：\n",
+    ),
+  ];
+  let defaults = default_prompt_templates();
+  for tpl in templates.iter_mut() {
+    let untouched = UPSTREAM_BUILTINS
+      .iter()
+      .any(|(id, title, content)| tpl.id == *id && tpl.title == *title && tpl.content == *content);
+    if untouched {
+      if let Some(def) = defaults.iter().find(|d| d.id == tpl.id) {
+        tpl.title = def.title.clone();
+        tpl.content = def.content.clone();
+      }
+    }
+  }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2989,6 +3029,7 @@ fn validate_legacy_counts(raw: &Value, store: &AccountsStoreFile) -> Result<(), 
 
 pub fn load_or_migrate_store(path: &Path) -> LoadedAccountsStore {
   let (storage, mut store, mut startup_notice) = AccountStorage::open(path);
+  migrate_builtin_prompt_templates(&mut store.prompt_templates);
   let conflicts = detect_conflicts(&store.accounts);
   if !conflicts.is_empty() {
     store.last_committed = None;
