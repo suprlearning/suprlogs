@@ -28,8 +28,8 @@ mod updater;
 
 use platform::ProxyTestResult;
 use session_manager::{
-  CachedMediaPayload, ImportSyncBundleResponse, ManagerSnapshot, ScanQrResult, SessionManager,
-  APP_TITLE,
+  CachedMediaPayload, ImportAccountMeta, ImportAccountsMetaResult, ImportSyncBundleResponse,
+  ManagerSnapshot, ScanQrResult, SessionManager, APP_TITLE,
 };
 use site_adapters::SiteAdaptersSnapshot;
 use storage::{
@@ -130,6 +130,24 @@ async fn rename_account(
       proxy_via_relay,
     )
     .await
+}
+
+#[tauri::command]
+async fn set_account_tags(
+  mgr: State<'_, Arc<SessionManager>>,
+  provider_id: String,
+  uuid: String,
+  tags: Vec<String>,
+) -> Result<ManagerSnapshot, String> {
+  mgr.set_account_tags(&provider_id, &uuid, tags).await
+}
+
+#[tauri::command]
+async fn import_accounts_metadata(
+  mgr: State<'_, Arc<SessionManager>>,
+  accounts: Vec<ImportAccountMeta>,
+) -> Result<ImportAccountsMetaResult, String> {
+  mgr.import_accounts_metadata(accounts).await
 }
 
 #[tauri::command]
@@ -3120,6 +3138,8 @@ pub fn run() {
       select_provider,
       add_account,
       rename_account,
+      set_account_tags,
+      import_accounts_metadata,
       test_account_proxy,
       update_relay_proxy_settings,
       fetch_subscription_nodes,

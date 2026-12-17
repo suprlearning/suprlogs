@@ -1,5 +1,50 @@
 use super::*;
 
+pub fn normalize_account_tags(raw: &[String]) -> Vec<String> {
+  let mut out: Vec<String> = Vec::new();
+  for item in raw {
+    for part in item.split(|c: char| c == ',' || c == ';' || c == '，' || c == '、') {
+      let clean = part.trim().trim_start_matches('#').trim();
+      if clean.is_empty() || clean.chars().count() > 32 {
+        continue;
+      }
+      if out.iter().any(|t| t.eq_ignore_ascii_case(clean)) {
+        continue;
+      }
+      out.push(clean.to_string());
+      if out.len() >= 12 {
+        return out;
+      }
+    }
+  }
+  out
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportAccountMeta {
+  pub provider_id: String,
+  #[serde(default)]
+  pub uuid: Option<String>,
+  #[serde(default)]
+  pub alias: String,
+  #[serde(default)]
+  pub tags: Vec<String>,
+  #[serde(default)]
+  pub timezone: Option<String>,
+  #[serde(default)]
+  pub proxy_url: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportAccountsMetaResult {
+  pub snapshot: ManagerSnapshot,
+  pub created: usize,
+  pub updated: usize,
+  pub skipped: usize,
+}
+
 impl SessionManager {
   pub async fn select_provider(
     self: &Arc<Self>,
@@ -187,6 +232,7 @@ impl SessionManager {
         lightweight_chat: provider_id.is_xiaodou() || provider_id.is_dot(),
         cue_agents: Vec::new(),
         active_cue_agent_uid: None,
+        tags: Vec::new(),
       };
       if new_record.proxy_pool_id.is_some() {
         if let Ok(Some(eff)) = Self::resolve_account_effective_proxy(&locked.store, &new_record) {
@@ -560,6 +606,169 @@ impl SessionManager {
       let _ = self.sync_singbox_runtime(app).await;
     }
     Ok(snap)
+  }
+
+
+  pub async fn set_account_tags(
+    self: &Arc<Self>,
+    raw_provider: &str,
+    raw_uuid: &str,
+    raw_tags: Vec<String>,
+  ) -> Result<ManagerSnapshot, String> {
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let tags = normalize_account_tags(&raw_tags);
+    let mut locked = self.inner.lock().await;
+    let index = locked
+      .store
+      .accounts
+      .iter()
+      .position(|a| a.provider_id == provider_id && a.uuid == uuid)
+      .ok_or_else(|| "未找到匹配的账号记录".to_string())?;
+    if locked.store.accounts[index].tags == tags {
+      return Ok(Self::snapshot_from_locked(&locked));
+    }
+    let previous = locked.store.accounts[index].tags.clone();
+    locked.store.accounts[index].tags = tags;
+    if let Err(err) = locked.persist_metadata() {
+      locked.store.accounts[index].tags = previous;
+      return Err(err);
+    }
+    self.mark_store_dirty();
+    Ok(Self::snapshot_from_locked(&locked))
+  }
+
+  pub async fn import_accounts_metadata(
+    self: &Arc<Self>,
+    items: Vec<ImportAccountMeta>,
+  ) -> Result<ImportAccountsMetaResult, String> {
+    if items.len() > 500 {
+      return Err("一次最多导入 500 个账号".to_string());
+    }
+    let mut locked = self.inner.lock().await;
+    let backup = locked.store.accounts.clone();
+    let (mut created, mut updated, mut skipped) = (0usize, 0usize, 0usize);
+    for item in items {
+      let Some(provider_id) = ProviderId::parse(item.provider_id.trim()) else {
+        skipped += 1;
+        continue;
+      };
+      if resolve_provider(&provider_id).is_none() {
+        skipped += 1;
+        continue;
+      }
+      let alias = item.alias.trim().to_string();
+      let tags = normalize_account_tags(&item.tags);
+      let timezone = match platform::parse_account_timezone(item.timezone.as_deref().unwrap_or_default()) {
+        Ok(tz) => tz,
+        Err(_) => {
+          skipped += 1;
+          continue;
+        }
+      };
+      let proxy_url = match item.proxy_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => match platform::parse_account_proxy(raw) {
+          Ok(parsed) => parsed.map(|url| platform::format_account_proxy(&url)),
+          Err(_) => {
+            skipped += 1;
+            continue;
+          }
+        },
+        None => None,
+      };
+      let wanted_uuid = item.uuid.as_deref().and_then(normalize_uuid);
+      let existing = locked.store.accounts.iter().position(|a| {
+        a.provider_id == provider_id
+          && (wanted_uuid.as_deref() == Some(a.uuid.as_str())
+            || (!alias.is_empty() && a.alias.eq_ignore_ascii_case(&alias)))
+      });
+      if let Some(index) = existing {
+        let acc = &mut locked.store.accounts[index];
+        let mut changed = false;
+        if !alias.is_empty() && acc.alias != alias && !acc.auto_alias {
+          // Keep the existing alias on merge; only fill placeholder aliases.
+          if acc.alias == "待登录账号" || acc.alias == "已登录账号" {
+            acc.alias = alias.clone();
+            acc.auto_alias = false;
+            changed = true;
+          }
+        }
+        let mut merged = acc.tags.clone();
+        for tag in &tags {
+          if !merged.iter().any(|t| t.eq_ignore_ascii_case(tag)) {
+            merged.push(tag.clone());
+          }
+        }
+        let merged = normalize_account_tags(&merged);
+        if merged != acc.tags {
+          acc.tags = merged;
+          changed = true;
+        }
+        if timezone.is_some() && acc.timezone != timezone {
+          acc.timezone = timezone.clone();
+          changed = true;
+        }
+        if proxy_url.is_some() && acc.proxy_url != proxy_url {
+          acc.proxy_url = proxy_url.clone();
+          changed = true;
+        }
+        if changed {
+          updated += 1;
+        } else {
+          skipped += 1;
+        }
+        continue;
+      }
+      let uuid = wanted_uuid.unwrap_or_else(|| Uuid::new_v4().hyphenated().to_string());
+      if locked.store.accounts.iter().any(|a| a.uuid == uuid) {
+        skipped += 1;
+        continue;
+      }
+      let (alias, auto_alias) = if alias.is_empty() {
+        ("待登录账号".to_string(), true)
+      } else {
+        (alias, false)
+      };
+      locked.store.accounts.push(AccountRecord {
+        provider_id,
+        uuid,
+        alias,
+        created_at_ms: now_ms(),
+        auto_alias,
+        proxy_url,
+        proxy_via_relay: false,
+        proxy_pool_id: None,
+        proxy_pool_node_id: None,
+        proxy_session_nonce: None,
+        timezone,
+        avatar_url: None,
+        quota_text: None,
+        quota_percent: None,
+        quota_detail: None,
+        auth_state: AuthState::Unknown,
+        auth_updated_at_ms: 0,
+        cookie_expires_at_ms: None,
+        cookie_session_only: false,
+        lightweight_chat: false,
+        cue_agents: Vec::new(),
+        active_cue_agent_uid: None,
+        tags,
+      });
+      created += 1;
+    }
+    if created > 0 || updated > 0 {
+      if let Err(err) = locked.persist_metadata() {
+        locked.store.accounts = backup;
+        return Err(err);
+      }
+      self.mark_store_dirty();
+    }
+    Ok(ImportAccountsMetaResult {
+      snapshot: Self::snapshot_from_locked(&locked),
+      created,
+      updated,
+      skipped,
+    })
   }
 
   pub async fn fetch_subscription_nodes(

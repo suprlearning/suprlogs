@@ -397,6 +397,17 @@ const BACKEND_EXACT_EN: Readonly<Record<string, string>> = {
 };
 
 const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[]) => string]> = [
+  [
+    /^(?:池「(.+?)」· (.+?) \((固定|自动)\) · )?(系统网络连通|代理连通)(?: · ([^·]+?))? · (?:延迟 (\d+)ms（首连 (\d+)ms(?: · HTTP (\d+))?）|首连 (\d+)ms \(HTTP (\d+)\))(?:\s*·\s*出口 (.+))?$/,
+    (_, pool, node, mode, prefix, host, lat, cold, http1, first, http2, exit) => {
+      const head = prefix === "代理连通" ? "Proxy connected" : "System network connected";
+      const route = pool ? `Pool "${pool}" · ${node} (${mode === "固定" ? "pinned" : "auto"}) · ` : "";
+      const hostPart = host ? ` · ${host.trim()}` : "";
+      const timing = lat ? `latency ${lat}ms (first connect ${cold}ms${http1 ? ` · HTTP ${http1}` : ""})` : `first connect ${first}ms (HTTP ${http2})`;
+      return `${route}${head}${hostPart} · ${timing}${exit ? ` · exit ${exit}` : ""}`;
+    },
+  ],
+  [/^出口 IP 被限流 \(HTTP 429\)$/, () => "Exit IP is rate-limited (HTTP 429)"],
   [/^(.+?)\s*·\s*每日$/, (_, p) => `${tBackend(p)} · Daily`],
   [/^(.+?)\s*·\s*每月$/, (_, p) => `${tBackend(p)} · Monthly`],
   [/^(?:已使用|已用)\s*(\d+(?:\.\d+)?)%$/, (_, pct) => `Used ${pct}%`],
@@ -514,6 +525,17 @@ const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[])
 ];
 
 const BACKEND_PATTERN_RULES_ID: ReadonlyArray<readonly [RegExp, (...args: string[]) => string]> = [
+  [
+    /^(?:池「(.+?)」· (.+?) \((固定|自动)\) · )?(系统网络连通|代理连通)(?: · ([^·]+?))? · (?:延迟 (\d+)ms（首连 (\d+)ms(?: · HTTP (\d+))?）|首连 (\d+)ms \(HTTP (\d+)\))(?:\s*·\s*出口 (.+))?$/,
+    (_, pool, node, mode, prefix, host, lat, cold, http1, first, http2, exit) => {
+      const head = prefix === "代理连通" ? "Proxy terhubung" : "Jaringan sistem terhubung";
+      const route = pool ? `Pool “${pool}” · ${node} (${mode === "固定" ? "disematkan" : "otomatis"}) · ` : "";
+      const hostPart = host ? ` · ${host.trim()}` : "";
+      const timing = lat ? `latensi ${lat}ms (koneksi pertama ${cold}ms${http1 ? ` · HTTP ${http1}` : ""})` : `koneksi pertama ${first}ms (HTTP ${http2})`;
+      return `${route}${head}${hostPart} · ${timing}${exit ? ` · IP keluar ${exit}` : ""}`;
+    },
+  ],
+  [/^出口 IP 被限流 \(HTTP 429\)$/, () => "IP keluar kena batas laju (HTTP 429)"],
   [/^(.+?)\s*·\s*每日$/, (_, p) => `${tBackend(p)} · Harian`],
   [/^(.+?)\s*·\s*每月$/, (_, p) => `${tBackend(p)} · Bulanan`],
   [/^(?:已使用|已用)\s*(\d+(?:\.\d+)?)%$/, (_, pct) => `Terpakai ${pct}%`],

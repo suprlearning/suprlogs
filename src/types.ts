@@ -395,6 +395,7 @@ export interface AccountRecord {
   lightweightChat?: boolean;
   cueAgents?: CueAgentProfile[];
   activeCueAgentUid?: string | null;
+  tags?: string[];
 }
 
 export interface ConflictItem {

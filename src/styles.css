@@ -14089,3 +14089,15 @@ body.wx-col-resizing * {
   color: inherit;
   padding: 18px 0 8px;
 }
+
+/* Account tags / categories (0.8.3) */
+.account-tag-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.account-tag-filter-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 10px; }
+.account-tag-chip {
+  border: 1px solid var(--border, rgba(127,127,127,.35));
+  background: var(--surface-2, rgba(127,127,127,.12));
+  color: inherit; border-radius: 999px; padding: 1px 8px;
+  font-size: 11px; line-height: 1.6; cursor: pointer; white-space: nowrap;
+}
+.account-tag-chip:hover { filter: brightness(1.12); }
+.account-tag-chip.active { background: var(--accent, #0e7490); border-color: var(--accent, #0e7490); color: #fff; }
