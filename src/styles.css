@@ -14101,3 +14101,16 @@ body.wx-col-resizing * {
 }
 .account-tag-chip:hover { filter: brightness(1.12); }
 .account-tag-chip.active { background: var(--accent, #0e7490); border-color: var(--accent, #0e7490); color: #fff; }
+
+/* Traktir kopi header button: primary blue, stands out from other chips */
+.donate-header-btn {
+  background: var(--primary, #0064e0) !important;
+  border-color: var(--primary, #0064e0) !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  box-shadow: 0 2px 5px rgba(0, 100, 224, 0.25);
+}
+.donate-header-btn:hover {
+  background: var(--primary-hover, #0057c2) !important;
+  border-color: var(--primary-hover, #0057c2) !important;
+}

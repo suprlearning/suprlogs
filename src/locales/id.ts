@@ -1535,7 +1535,22 @@ export const indonesian = {
   "二维码已过期，请重新生成。": "QRIS sudah kedaluwarsa, silakan buat lagi.",
   "捐赠已收到，谢谢你的支持！🙏": "Donasi diterima, terima kasih banyak atas dukungannya! 🙏",
   "动态 QRIS 暂时不可用，你仍可扫描下面的静态 QRIS 捐赠。": "QRIS dinamis sedang tidak bisa dipakai. Kamu tetap bisa donasi dengan scan QRIS statis di bawah ini, lalu tap Sudah donasi.",
-
+  "账号标签 / 分类（可选）": "Tag / kategori akun (opsional)",
+  "例如：客户A, 备用, 印尼（逗号分隔）": "Mis. Klien A, Cadangan, Indonesia (pisahkan koma)",
+  "标签用于在联系人里分组筛选和搜索，多个标签用逗号分隔。": "Tag dipakai untuk mengelompokkan, memfilter, dan mencari akun di Kontak. Pisahkan beberapa tag dengan koma.",
+  "按标签筛选": "Filter berdasarkan tag",
+  "全部标签": "Semua tag",
+  "搜索账号、标签或群聊": "Cari akun, tag, atau grup",
+  "导出 / 导入账号与设置（JSON，无 Cookie）": "Export / import akun & pengaturan (JSON, tanpa Cookie)",
+  "明文 JSON：只含账号名称、服务、标签、时区与安全设置，不含 Cookie、令牌或密码。导入后账号需重新登录；也接受其他应用导出的通用账号列表 JSON。": "JSON biasa: hanya nama akun, layanan, tag, zona waktu, dan pengaturan aman — tanpa Cookie, token, atau kata sandi. Akun hasil import harus login lagi. JSON daftar akun umum dari aplikasi lain juga diterima.",
+  "导出 JSON": "Export JSON",
+  "选择 JSON 文件": "Pilih berkas JSON",
+  "或在此粘贴导出的 JSON 全文": "Atau tempel isi JSON hasil export di sini",
+  "导入账号与设置": "Import akun & pengaturan",
+  "JSON 中没有可导入的账号列表": "Tidak ada daftar akun yang bisa diimport di JSON ini",
+  "导入完成：新增 {0} 个账号，更新 {1} 个，跳过 {2} 个。导入的账号需要重新登录。": "Import selesai: {0} akun baru, {1} diperbarui, {2} dilewati. Akun hasil import perlu login lagi.",
+  "待登录账号": "Akun menunggu login",
+  "立即更新": "Update sekarang",
 };
 
 export const backendExactId: Readonly<Record<string, string>> = {

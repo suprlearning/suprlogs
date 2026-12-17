@@ -614,8 +614,8 @@ chrome.webNavigation?.onCommitted?.addListener((details) => {
     mode: takeoverPaused || st === "waiting_user" ? "takeover" : "running",
     label:
       takeoverPaused || st === "waiting_user"
-        ? trBg("已暂停 AI · 人工接管中，操作完成后点恢复", "AI Paused · Manual takeover active")
-        : currentOverlayLabel(trBg("页面导航加载中…", "Navigating…")),
+        ? trBg("已暂停 AI · 人工接管中，操作完成后点恢复", "AI Paused · Manual takeover active", "AI dijeda · Ambil alih manual aktif")
+        : currentOverlayLabel(trBg("页面导航加载中…", "Navigating…", "Menavigasi…")),
   });
 });
 
@@ -642,7 +642,7 @@ async function collectDomSnapshot(tab, opts = {}) {
 
   const snapshot = execRes?.[0]?.result;
   if (!snapshot) {
-    throw new Error(trBg("未能提取当前页面内容", "Failed to extract page content"));
+    throw new Error(trBg("未能提取当前页面内容", "Failed to extract page content", "Gagal mengambil isi halaman"));
   }
 
   let screenshotBase64 = null;
@@ -688,13 +688,14 @@ async function collectDomSnapshot(tab, opts = {}) {
 async function collectTabSnapshot(tabId, opts = {}) {
   const tab = await resolveTargetTab(tabId);
   if (!tab || !tab.id) {
-    throw new Error(trBg("未找到可读取的浏览器标签页", "No readable browser tab found"));
+    throw new Error(trBg("未找到可读取的浏览器标签页", "No readable browser tab found", "Tab browser yang bisa dibaca tidak ditemukan"));
   }
   if (!isScriptableUrl(tab.url || "")) {
     throw new Error(
       trBg(
         `当前页面不支持读取或操作 (${tab.url || "restricted"})`,
-        `This page does not allow reading or automation (${tab.url || "restricted"})`
+        `This page does not allow reading or automation (${tab.url || "restricted"})`,
+        `Halaman ini tidak mengizinkan pembacaan atau otomatisasi (${tab.url || "restricted"})`
       )
     );
   }
@@ -774,7 +775,7 @@ async function executeBrowserAction(tabId, action, opts = {}) {
   if (kind === "open_tab") {
     const targetUrl = String(action?.url || "").trim();
     if (!isScriptableUrl(targetUrl)) {
-      return { ok: false, error: trBg("仅允许打开 http/https 链接", "Only http/https URLs are allowed") };
+      return { ok: false, error: trBg("仅允许打开 http/https 链接", "Only http/https URLs are allowed", "Hanya URL http/https yang diizinkan") };
     }
     const cur = await resolveTargetTab(tabId);
     const created = await chrome.tabs.create({
@@ -790,25 +791,25 @@ async function executeBrowserAction(tabId, action, opts = {}) {
       const snap = await collectTabSnapshot(created.id, { includeScreenshot, preferCdp });
       return { ok: true, detail: `opened tab ${created.id}`, snapshot: snap };
     }
-    return { ok: false, error: trBg("打开新标签页失败", "Failed to open new tab") };
+    return { ok: false, error: trBg("打开新标签页失败", "Failed to open new tab", "Gagal membuka tab baru") };
   }
 
   if (kind === "switch_tab") {
     const targetId = Number(action?.tabId ?? action?.tab_id);
     if (!Number.isInteger(targetId)) {
-      return { ok: false, error: trBg("无效的标签页 ID", "Invalid tab ID") };
+      return { ok: false, error: trBg("无效的标签页 ID", "Invalid tab ID", "ID tab tidak valid") };
     }
     const cur = await resolveTargetTab(tabId);
     const targetTab = await chrome.tabs.get(targetId).catch(() => null);
     if (!targetTab) {
-      return { ok: false, error: trBg("目标标签页不存在或已关闭", "Target tab does not exist or was closed") };
+      return { ok: false, error: trBg("目标标签页不存在或已关闭", "Target tab does not exist or was closed", "Tab target tidak ada atau sudah ditutup") };
     }
     if (
       cur &&
       targetTab.windowId !== cur.windowId &&
       !controlledTabIds.has(targetId)
     ) {
-      return { ok: false, error: trBg("不允许切换到未授权窗口的标签页", "Cannot switch to a tab in an unauthorized window") };
+      return { ok: false, error: trBg("不允许切换到未授权窗口的标签页", "Cannot switch to a tab in an unauthorized window", "Tidak bisa pindah ke tab di jendela yang tidak diizinkan") };
     }
     await chrome.tabs.update(targetId, { active: true });
     activeAgentTabId = targetId;
@@ -819,13 +820,13 @@ async function executeBrowserAction(tabId, action, opts = {}) {
 
   const tab = await resolveTargetTab(tabId);
   if (!tab || !tab.id) {
-    return { ok: false, error: trBg("未找到当前活动标签页", "No active browser tab found") };
+    return { ok: false, error: trBg("未找到当前活动标签页", "No active browser tab found", "Tab browser aktif tidak ditemukan") };
   }
 
   if (kind === "navigate") {
     const targetUrl = String(action?.url || "").trim();
     if (!isScriptableUrl(targetUrl)) {
-      return { ok: false, error: trBg("仅允许导航到 http/https 网页", "Only http/https URLs are allowed") };
+      return { ok: false, error: trBg("仅允许导航到 http/https 网页", "Only http/https URLs are allowed", "Hanya URL http/https yang diizinkan") };
     }
     trackControlledTab(tab.id);
     await chrome.tabs.update(tab.id, { url: targetUrl });
@@ -843,7 +844,7 @@ async function executeBrowserAction(tabId, action, opts = {}) {
   }
 
   if (!isScriptableUrl(tab.url || "")) {
-    return { ok: false, error: trBg("当前页面不支持执行页面操作", "Actions are not supported on this page") };
+    return { ok: false, error: trBg("当前页面不支持执行页面操作", "Actions are not supported on this page", "Aksi tidak didukung di halaman ini") };
   }
 
   void syncTabOverlay(tab.id, {
@@ -875,10 +876,10 @@ async function executeBrowserAction(tabId, action, opts = {}) {
       func: (act) => window.__diehaoBridge?.performAction(act),
       args: [action],
     });
-    actRes = resList?.[0]?.result || { ok: false, error: trBg("页面脚本未返回结果", "Page script returned no result") };
+    actRes = resList?.[0]?.result || { ok: false, error: trBg("页面脚本未返回结果", "Page script returned no result", "Skrip halaman tidak mengembalikan hasil") };
   }
   if (!actRes) {
-    actRes = { ok: false, error: trBg("CDP 元素操作未能完成，请重试或重新读取页面", "CDP action did not complete; retry or refresh snapshot") };
+    actRes = { ok: false, error: trBg("CDP 元素操作未能完成，请重试或重新读取页面", "CDP action did not complete; retry or refresh snapshot", "Aksi CDP tidak selesai; coba lagi atau muat ulang snapshot") };
   }
 
   await delay(kind === "click" || action?.pressEnter ? 650 : 250);
@@ -946,7 +947,7 @@ async function resumeFromUserStep(note = "") {
   if (typeof activeAgentTabId === "number") {
     void syncTabOverlay(activeAgentTabId, {
       mode: "running",
-      label: currentOverlayLabel(trBg("恢复执行中…", "Resuming…")),
+      label: currentOverlayLabel(trBg("恢复执行中…", "Resuming…", "Melanjutkan…")),
     });
   }
   sendWs({
@@ -988,7 +989,7 @@ async function handleServerMessage(msg) {
   }
   if (type === "auth_error") {
     connectionStatus = "auth_failed";
-    lastError = msg.error || trBg("密钥校验失败", "Invalid pair token");
+    lastError = msg.error || trBg("密钥校验失败", "Invalid pair token", "Token pasangan tidak valid");
     broadcastState();
     return;
   }
@@ -1016,7 +1017,7 @@ async function handleServerMessage(msg) {
         type: "snapshot_result",
         requestId,
         ok: false,
-        error: trBg("任务已取消", "Task cancelled"),
+        error: trBg("任务已取消", "Task cancelled", "Tugas dibatalkan"),
       });
       return;
     }
@@ -1028,7 +1029,7 @@ async function handleServerMessage(msg) {
       });
       if (reqTaskId && cancelledTaskIds.has(reqTaskId)) {
         await cleanupAutomationSession();
-        sendWs({ type: "snapshot_result", requestId, ok: false, error: trBg("任务已取消", "Task cancelled") });
+        sendWs({ type: "snapshot_result", requestId, ok: false, error: trBg("任务已取消", "Task cancelled", "Tugas dibatalkan") });
         return;
       }
       sendWs({ type: "snapshot_result", requestId, ok: true, snapshot: snap });
@@ -1057,7 +1058,7 @@ async function handleServerMessage(msg) {
         type: "action_result",
         requestId,
         ok: false,
-        error: trBg("任务已取消", "Task cancelled"),
+        error: trBg("任务已取消", "Task cancelled", "Tugas dibatalkan"),
       });
       return;
     }
@@ -1068,7 +1069,7 @@ async function handleServerMessage(msg) {
       });
       if (reqTaskId && cancelledTaskIds.has(reqTaskId)) {
         await cleanupAutomationSession();
-        sendWs({ type: "action_result", requestId, ok: false, error: trBg("任务已取消", "Task cancelled") });
+        sendWs({ type: "action_result", requestId, ok: false, error: trBg("任务已取消", "Task cancelled", "Tugas dibatalkan") });
         return;
       }
       sendWs({ type: "action_result", requestId, ...result });
@@ -1122,7 +1123,8 @@ async function handleServerMessage(msg) {
           mode: "takeover",
           label: trBg(
             `高危操作待确认：${msg.approval?.actionLabel || ""}`,
-            `Approval needed: ${msg.approval?.actionLabel || ""}`
+            `Approval needed: ${msg.approval?.actionLabel || ""}`,
+            `Perlu persetujuan: ${msg.approval?.actionLabel || ""}`
           ),
         });
       }
@@ -1183,7 +1185,7 @@ async function handleServerMessage(msg) {
       activeTask = {
         ...activeTask,
         status: msg.cancelled ? "cancelled" : "error",
-        error: msg.error || trBg("执行失败", "Execution failed"),
+        error: msg.error || trBg("执行失败", "Execution failed", "Eksekusi gagal"),
         pendingApproval: null,
         pendingUserPrompt: null,
       };
@@ -1281,7 +1283,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     ) {
       sendResponse({
         ok: false,
-        error: trBg("当前已有执行中的任务，请等待完成或先停止", "Another task is running; wait or stop it first"),
+        error: trBg("当前已有执行中的任务，请等待完成或先停止", "Another task is running; wait or stop it first", "Tugas lain sedang berjalan; tunggu atau hentikan dulu"),
       });
       return false;
     }
@@ -1374,7 +1376,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message.approved && typeof activeAgentTabId === "number") {
         void syncTabOverlay(activeAgentTabId, {
           mode: "running",
-          label: currentOverlayLabel(trBg("已允许，继续执行…", "Approved, continuing…")),
+          label: currentOverlayLabel(trBg("已允许，继续执行…", "Approved, continuing…", "Diizinkan, melanjutkan…")),
         });
       }
       broadcastState();
@@ -1438,24 +1440,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (!bodyText) {
           sendResponse({
             ok: false,
-            error: trBg("当前网页未能提取到有效正文", "Could not extract readable text from this page"),
+            error: trBg("当前网页未能提取到有效正文", "Could not extract readable text from this page", "Tidak bisa mengambil teks terbaca dari halaman ini"),
           });
           return;
         }
         const customTitle = String(message.title || "").trim();
-        const noteTitle = customTitle || snap.title || snap.url || trBg("网页剪藏", "Web Clip");
-        const contentMd = `${bodyText}\n\n---\n${trBg("来源", "Source")}: [${snap.title || snap.url}](${snap.url})`;
+        const noteTitle = customTitle || snap.title || snap.url || trBg("网页剪藏", "Web Clip", "Klip Web");
+        const contentMd = `${bodyText}\n\n---\n${trBg("来源", "Source", "Sumber")}: [${snap.title || snap.url}](${snap.url})`;
         const isAppend = message.mode === "append" && Boolean(message.noteId);
         const res = await callNoteRpc({
           type: "save_note",
           noteId: isAppend ? message.noteId : null,
           title: noteTitle,
           content: contentMd,
-          tags: [trBg("网页剪藏", "Web Clip")],
+          tags: [trBg("网页剪藏", "Web Clip", "Klip Web")],
           append: isAppend,
           sourceLabel: trBg(
             `浏览器 · ${String(snap.title || "").slice(0, 28) || "剪藏"}`,
-            `Browser · ${String(snap.title || "").slice(0, 28) || "Clip"}`
+            `Browser · ${String(snap.title || "").slice(0, 28) || "Clip"}`,
+            `Browser · ${String(snap.title || "").slice(0, 28) || "Klip"}`
           ),
         });
         sendResponse(res);
@@ -1472,7 +1475,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const tab = await resolveTargetTab();
         const text = String(message.text || "").trim();
         if (!text) {
-          sendResponse({ ok: false, error: trBg("回复内容为空", "Reply is empty") });
+          sendResponse({ ok: false, error: trBg("回复内容为空", "Reply is empty", "Balasan kosong") });
           return;
         }
         const pageTitle = String(tab?.title || "").trim();
@@ -1480,21 +1483,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const firstLine =
           text.split("\n").map((l) => l.trim()).find(Boolean) ||
           pageTitle ||
-          trBg("网页问答摘录", "Page Q&A Note");
+          trBg("网页问答摘录", "Page Q&A Note", "Catatan Tanya-Jawab Halaman");
         const title =
           firstLine.replace(/^[#*\-\s]+/, "").slice(0, 40) ||
-          trBg("网页问答摘录", "Page Q&A Note");
+          trBg("网页问答摘录", "Page Q&A Note", "Catatan Tanya-Jawab Halaman");
         const content = isScriptableUrl(pageUrl)
-          ? `${text}\n\n---\n${trBg("来源", "Source")}: [${pageTitle || pageUrl}](${pageUrl})`
+          ? `${text}\n\n---\n${trBg("来源", "Source", "Sumber")}: [${pageTitle || pageUrl}](${pageUrl})`
           : text;
         const res = await callNoteRpc({
           type: "save_note",
           noteId: null,
           title,
           content,
-          tags: [trBg("网页问答", "Web Q&A")],
+          tags: [trBg("网页问答", "Web Q&A", "Tanya-Jawab Web")],
           append: false,
-          sourceLabel: message.label || trBg("浏览器伴侣", "Browser Companion"),
+          sourceLabel: message.label || trBg("浏览器伴侣", "Browser Companion", "Pendamping Browser"),
         });
         sendResponse(res);
       } catch (err) {

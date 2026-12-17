@@ -276,6 +276,17 @@ Function PageReinstall
     Abort
   ${EndIf}
 
+  ; Suprlogs: upgrading overwrites the previous install in place.
+  ; Do not ask the user to uninstall the old version first.
+  ${If} $R0 = 1
+  ${AndIf} $WixMode = 0
+    ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
+    ${If} $4 != ""
+      StrCpy $INSTDIR $4
+    ${EndIf}
+    Abort
+  ${EndIf}
+
   ; Skip showing the page if passive
   ;
   ; Note that we don't call this earlier at the beginning

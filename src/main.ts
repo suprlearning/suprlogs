@@ -1484,7 +1484,10 @@ const PROVIDER_LOGOS: Record<string, ProviderLogoSpec> = {
   dot: { src: "/logos/dot.png", fullBleed: false },
 };
 
-const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set(["grok", "instinct"]);
+// Suprlogs: upstream meng-hardcode grok+instinct sebagai "belum didukung"
+// padahal backend mendaftarkannya enabled dan README upstream mengklaim
+// didukung (isolasi web + impor cookie). Aktifkan keduanya.
+const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set<string>([]);
 
 function isUnsupportedProvider(provider?: ProviderInfo | null): boolean {
   if (!provider) return false;
@@ -1799,7 +1802,7 @@ function searchAllMessages(state: ManagerSnapshot, rawQuery: string, limit = 24)
     const acc = accMap.get(`${pid}:${dc.accountUuid}`);
     const ext = extMap.get(dc.accountUuid);
     const prov = provMap.get(pid);
-    const title = acc?.alias || ext?.name || dc.accountUuid;
+    const title = (acc ? localizeAccountAlias(acc.alias) : "") || ext?.name || dc.accountUuid;
     const badge = prov?.shortName || pid;
 
     for (let i = dc.messages.length - 1; i >= 0; i -= 1) {
@@ -4571,7 +4574,7 @@ function renderDesktopDetailDrawer(
                 const accRec = !isExternalProviderId(m.providerId) ? findAccountRecord(state, m) : undefined;
                 const mPresence = accRec ? resolveAccountPresence(state, accRec) : null;
                 return `
-                  <button class="wx-drawer-grid-item" ${memberAttr} title="${escapeHtml(`${meta.alias} (${meta.providerShort})${role ? ` · ${role}` : ""}`)}" type="button">
+                  <button class="wx-drawer-grid-item" ${memberAttr} title="${escapeHtml(`${localizeAccountAlias(meta.alias)} (${meta.providerShort})${role ? ` · ${role}` : ""}`)}" type="button">
                     <span class="wx-drawer-grid-avatar">
                       ${(() => {
                         const av = resolveAccountAvatarUrl(accRec);
@@ -4579,7 +4582,7 @@ function renderDesktopDetailDrawer(
                       })()}
                       ${mPresence ? renderPresencePip(mPresence) : ""}
                     </span>
-                    <span class="wx-drawer-grid-name">${escapeHtml(meta.alias)}</span>
+                    <span class="wx-drawer-grid-name">${escapeHtml(localizeAccountAlias(meta.alias))}</span>
                   </button>
                 `;
               })
@@ -5183,7 +5186,7 @@ function resolveGroupMessageSenderName(state: ManagerSnapshot, msg: GroupChatMes
     const meta = resolveMemberMeta(state, msg.sender);
     if (meta.acc) return meta.alias;
   }
-  return msg.senderName;
+  return localizeAccountAlias(msg.senderName);
 }
 
 function resolveAccountAvatarUrl(
@@ -5211,7 +5214,7 @@ function renderMemberAvatarNode(
     return `<div class="avatar has-photo ${escapeHtml(extraClass)}"><img src="${escapeHtml(avUrl)}" class="avatar-photo" alt="" draggable="false" /></div>`;
   }
   const cls = acc ? acc.providerId : "custom";
-  const initial = Array.from((acc?.alias || fallbackName).trim())[0]?.toUpperCase() || "#";
+  const initial = Array.from((localizeAccountAlias(acc?.alias) || fallbackName).trim())[0]?.toUpperCase() || "#";
   return `<div class="avatar ${cls} ${escapeHtml(extraClass)}">${escapeHtml(initial)}</div>`;
 }
 
@@ -5227,7 +5230,13 @@ function renderProviderLogo(provider: ProviderInfo, extraClass = ""): string {
     return `<img src="${cfg.src}" alt="${escapeHtml(provider.shortName)}" class="${cls}" draggable="false" />`;
   }
   const initial = Array.from(provider.shortName.trim())[0]?.toUpperCase() || "A";
-  const color = provider.isCustom ? customProviderBadgeColor(provider.id) : "";
+  const BUILTIN_TILE_COLORS: Record<string, string> = {
+    instinct: "#6d28d9",
+    grok: "#111111",
+  };
+  const color = provider.isCustom
+    ? customProviderBadgeColor(provider.id)
+    : BUILTIN_TILE_COLORS[provider.id] || "";
   const styleAttr = color ? ` style="background:${color};color:#fff"` : "";
   const tagCls = `group-provider-tag ${extraClass} ${unsupportedCls}`.trim();
   return `<span class="${escapeHtml(tagCls)}"${styleAttr}>${escapeHtml(initial)}</span>`;
@@ -5885,6 +5894,39 @@ function formatProgressSummary(evt: UpdateProgressEvent): string {
   return pct || transferred;
 }
 
+const UPDATE_SNOOZE_KEY = "suprlogs_update_snooze";
+let updateDialogShownThisSession = false;
+
+function updateSnoozedToday(version: string): boolean {
+  try {
+    const raw = localStorage.getItem(UPDATE_SNOOZE_KEY);
+    if (!raw) return false;
+    const saved = JSON.parse(raw) as { version?: string; date?: string };
+    return saved.version === version && saved.date === new Date().toDateString();
+  } catch {
+    return false;
+  }
+}
+
+function snoozeUpdateDialog(version: string): void {
+  try {
+    localStorage.setItem(
+      UPDATE_SNOOZE_KEY,
+      JSON.stringify({ version, date: new Date().toDateString() })
+    );
+  } catch {
+  }
+}
+
+async function maybeShowUpdateDialog(): Promise<void> {
+  const res = updateState.result;
+  if (!res?.hasUpdate || updateDialogShownThisSession) return;
+  if (modal.kind !== "none" || updateState.installing) return;
+  if (updateSnoozedToday(res.latestVersion)) return;
+  updateDialogShownThisSession = true;
+  await setModal({ kind: "update" });
+}
+
 async function runCheckForUpdates(silent: boolean): Promise<void> {
   if (updateState.checking || updateState.installing) return;
   updateState.checking = true;
@@ -5911,6 +5953,9 @@ async function runCheckForUpdates(silent: boolean): Promise<void> {
     updateState.checking = false;
     if (!silent || updateState.result?.hasUpdate || modal.kind === "update") {
       rerenderPreservingScroll();
+    }
+    if (silent) {
+      await maybeShowUpdateDialog();
     }
   }
 }
@@ -6501,7 +6546,7 @@ function renderUpdateModal(): string {
             ? t("已授权，继续安装")
             : snapshot?.platform === "ios"
               ? t("前往下载 IPA")
-              : t("立即下载并更新")
+              : t("立即更新")
       }</button>`
     : `<button id="update-recheck-btn" class="btn primary" type="button" ${disablePrimary ? "disabled" : ""}>${
         updateState.checking ? t("检查中...") : t("重新检查")
@@ -6518,7 +6563,11 @@ function renderUpdateModal(): string {
         ${versionRow}
         ${bodyHtml}
         <div class="modal-footer">
-          <button id="modal-cancel-btn" class="btn" type="button" ${updateState.installing ? "disabled" : ""}>${tHtml("关闭")}</button>
+          ${
+            hasUpdate
+              ? `<button id="update-later-btn" class="btn" type="button" ${updateState.installing ? "disabled" : ""}>${tHtml("以后再说")}</button>`
+              : `<button id="modal-cancel-btn" class="btn" type="button" ${updateState.installing ? "disabled" : ""}>${tHtml("关闭")}</button>`
+          }
           <button id="update-community-btn" class="btn" type="button">${tHtml("关于 Suprlogs")}</button>
           ${pageBtn}
           ${primaryBtn}
@@ -6602,8 +6651,8 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           ${modal.error ? `<div class="update-error-box" role="alert">${escapeHtml(tBackend(modal.error))}</div>` : ""}
           <div class="modal-footer">
             <button id="modal-cancel-btn" class="btn" type="button">${tHtml("关闭")}</button>
-            <button id="community-donate-btn" class="btn" type="button">${tHtml("请喝咖啡")}</button>
-            <button id="community-open-github-btn" class="btn primary" data-github-url="${escapeHtml(info?.githubUrl || "https://github.com/ldjx7/multi-agent-account-manager")}" type="button">${tHtml("原作者仓库")}</button>
+            <button id="community-donate-btn" class="btn primary" type="button">${tHtml("请喝咖啡")}</button>
+            <button id="community-open-github-btn" class="btn" data-github-url="${escapeHtml(info?.githubUrl || "https://github.com/ldjx7/multi-agent-account-manager")}" type="button">${tHtml("原作者仓库")}</button>
           </div>
         </div>
       </div>
@@ -7639,7 +7688,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                       ${poolNodeOptions
                         .map(
                           (opt) =>
-                            `<option value="${escapeHtml(opt.id)}" ${accountModal.proxyPoolNodeIdDraft === opt.id ? "selected" : ""}>${escapeHtml(opt.label)}</option>`
+                            `<option value="${escapeHtml(opt.id)}" ${accountModal.proxyPoolNodeIdDraft === opt.id ? "selected" : ""}>${escapeHtml(tBackend(opt.label))}</option>`
                         )
                         .join("")}
                     </select>
@@ -8015,7 +8064,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <div class="role-row">
               <div class="role-member-meta">
                 ${renderMemberAvatarNode(state, meta.acc, meta.alias, "mini", meta.ext?.kind)}
-                <span class="role-member-name">${escapeHtml(meta.alias)}</span>
+                <span class="role-member-name">${escapeHtml(localizeAccountAlias(meta.alias))}</span>
                 <span class="group-provider-tag">${escapeHtml(meta.providerShort)}</span>
               </div>
               <input
@@ -8240,7 +8289,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               const testBadge = testRes
                 ? testRes.ok
                   ? `<div class="mcp-test-ok">${tHtml("已发现 {0} 个工具：{1}", testRes.tools.length, escapeHtml(testRes.tools.map((x) => x.name).slice(0, 6).join(", ")))}</div>`
-                  : `<div class="mcp-test-err">${escapeHtml(testRes.error || t("连接失败"))}</div>`
+                  : `<div class="mcp-test-err">${escapeHtml(testRes.error ? tBackend(testRes.error) : t("连接失败"))}</div>`
                 : "";
               return `
                 <div class="ext-agent-card mcp-server-row">
@@ -8599,7 +8648,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       if (!result) return "";
       if (result.ok) {
         const cls = result.latencyMs < 300 ? "fast" : result.latencyMs <= 1000 ? "medium" : "slow";
-        return `<span class="pool-sub-latency ${cls}" title="${escapeHtml(result.message || `${result.latencyMs}ms`)}">${result.latencyMs}ms</span>`;
+        return `<span class="pool-sub-latency ${cls}" title="${escapeHtml(result.message ? tBackend(result.message) : `${result.latencyMs}ms`)}">${result.latencyMs}ms</span>`;
       }
       const shortErr = /403|451|受限|封锁|拦截/.test(result.message)
         ? t("受限")
@@ -8610,7 +8659,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             : /\btimeout\b(?!\s*=)|超时/i.test(result.message)
               ? t("超时")
               : t("失败");
-      return `<span class="pool-sub-latency err" title="${escapeHtml(result.message)}">${shortErr}</span>`;
+      return `<span class="pool-sub-latency err" title="${escapeHtml(tBackend(result.message))}">${shortErr}</span>`;
     };
 
     const relayPool = ppModal.relayPoolIdDraft
@@ -8670,7 +8719,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                               ${relayPoolNodeOpts
                                 .map(
                                   (opt) =>
-                                    `<option value="${escapeHtml(opt.id)}" ${ppModal.relayNodeIdDraft === opt.id ? "selected" : ""}>${escapeHtml(opt.label)}</option>`
+                                    `<option value="${escapeHtml(opt.id)}" ${ppModal.relayNodeIdDraft === opt.id ? "selected" : ""}>${escapeHtml(tBackend(opt.label))}</option>`
                                 )
                                 .join("")}
                             </select>
@@ -8778,7 +8827,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                               ${ppModal.testResults
                                 .map(
                                   (r) =>
-                                    `<div class="pool-test-item ${r.ok ? "ok" : "err"}"><span class="pool-test-url">${escapeHtml(r.proxy)}</span><span>${r.ok ? `${r.latencyMs}ms` : escapeHtml(r.message)}</span></div>`
+                                    `<div class="pool-test-item ${r.ok ? "ok" : "err"}"><span class="pool-test-url">${escapeHtml(r.proxy)}</span><span>${r.ok ? `${r.latencyMs}ms` : escapeHtml(tBackend(r.message))}</span></div>`
                                 )
                                 .join("")}
                             </div>`
@@ -9380,7 +9429,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     const items: Array<{ label: string; tag: string; action: string; payload?: string }> = [];
     for (const acc of state.accounts) {
       const prov = state.providers.find((p) => p.id === acc.providerId);
-      const label = `${acc.alias || acc.uuid} (${prov?.shortName || acc.providerId})`;
+      const label = `${localizeAccountAlias(acc.alias) || acc.uuid} (${prov?.shortName || acc.providerId})`;
       if (!q || label.toLowerCase().includes(q)) {
         items.push({
           label,
@@ -10459,7 +10508,7 @@ function renderDownloadToast(): string {
     ? t("正在下载：{0}", downloadToast.filename)
     : isDone
       ? t("下载完成：{0}", downloadToast.filename)
-      : t("下载失败：{0}{1}", downloadToast.filename, downloadToast.error ? `（${downloadToast.error}）` : "");
+      : t("下载失败：{0}{1}", downloadToast.filename, downloadToast.error ? `（${tBackend(downloadToast.error)}）` : "");
   return `
     <div id="download-toast" class="download-toast ${isFail ? "error" : isDone ? "success" : ""}" role="status" aria-live="polite">
       <span class="download-toast-text" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
@@ -10941,12 +10990,12 @@ function renderDirectChatShell(state: ManagerSnapshot, cfg: DirectShellConfig): 
                 msg.status === "waiting_approval" && msg.pendingApproval
                   ? `<div class="direct-approval-card">
                       <div class="direct-approval-title">${tHtml("需要授权确认")}</div>
-                      <div class="direct-approval-summary">${escapeHtml(msg.pendingApproval.summary)}</div>
+                      <div class="direct-approval-summary">${escapeHtml(tBackend(msg.pendingApproval.summary))}</div>
                       <div class="direct-approval-actions">
                         ${msg.pendingApproval.options
                           .map(
                             (opt) =>
-                              `<button class="btn mini-test-btn direct-approve-action-btn ${opt.destructive ? "danger-outline" : "primary"}" data-approve-msg-id="${escapeHtml(msg.id)}" data-approve-decision="${escapeHtml(opt.decision)}" type="button" ${cueStageBusy ? "disabled" : ""}>${escapeHtml(opt.label)}</button>`
+                              `<button class="btn mini-test-btn direct-approve-action-btn ${opt.destructive ? "danger-outline" : "primary"}" data-approve-msg-id="${escapeHtml(msg.id)}" data-approve-decision="${escapeHtml(opt.decision)}" type="button" ${cueStageBusy ? "disabled" : ""}>${escapeHtml(tBackend(opt.label))}</button>`
                           )
                           .join("")}
                         ${cfg.canSwitchWebView ? `<button class="btn mini-test-btn direct-switch-webview-btn" type="button" ${cueStageBusy ? "disabled" : ""}>${tHtml("切回网页端处理")}</button>` : ""}
@@ -12606,13 +12655,13 @@ function renderGroupMessagesHtml(
                     return `
                       <div class="direct-approval-card">
                         <div class="direct-approval-title">${inputMode ? tHtml("需要输入信息继续") : tHtml("需要授权确认")}</div>
-                        <div class="direct-approval-summary">${escapeHtml(ap.summary)}</div>
+                        <div class="direct-approval-summary">${escapeHtml(tBackend(ap.summary))}</div>
                         ${inputHtml}
                         <div class="direct-approval-actions">
                           ${ap.options
                             .map(
                               (opt) =>
-                                `<button class="btn mini-test-btn ${opt.destructive ? "danger-outline" : "primary"}" data-group-approve-msg-id="${escapeHtml(msg.id)}" data-group-approve-decision="${escapeHtml(opt.decision)}" type="button">${escapeHtml(opt.label)}</button>`
+                                `<button class="btn mini-test-btn ${opt.destructive ? "danger-outline" : "primary"}" data-group-approve-msg-id="${escapeHtml(msg.id)}" data-group-approve-decision="${escapeHtml(opt.decision)}" type="button">${escapeHtml(tBackend(opt.label))}</button>`
                             )
                             .join("")}
                           ${senderKey && !meta?.isExternal ? `<button class="btn mini-test-btn" type="button" ${jumpAttrs}>${tHtml("切回网页端")}</button>` : ""}
@@ -12842,7 +12891,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
                 const selectedIdx = selectedTargets.findIndex((t) => sameAccountKey(t, m.key));
                 const activeTarget = selectedIdx >= 0;
                 const orderPrefix = workflowMode === "review" && activeTarget ? `${selectedIdx + 1}·` : "";
-                return `<button class="group-target-chip ${activeTarget ? "active" : ""}" data-group-target-provider="${escapeHtml(m.key.providerId)}" data-group-target-uuid="${escapeHtml(m.key.uuid)}" type="button">${orderPrefix}@${escapeHtml(m.alias)}</button>`;
+                return `<button class="group-target-chip ${activeTarget ? "active" : ""}" data-group-target-provider="${escapeHtml(m.key.providerId)}" data-group-target-uuid="${escapeHtml(m.key.uuid)}" type="button">${orderPrefix}@${escapeHtml(localizeAccountAlias(m.alias))}</button>`;
               })
               .join("")}
           </div>
@@ -12948,10 +12997,10 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
                           ? `data-open-ext-agent-id="${escapeHtml(m.key.uuid)}"`
                           : `data-jump-provider="${escapeHtml(m.key.providerId)}" data-jump-uuid="${escapeHtml(m.key.uuid)}"`;
                         const chipTitle = m.isExternal
-                          ? t("点击编辑「{0}」直连配置", escapeHtml(m.alias))
+                          ? t("点击编辑「{0}」直连配置", escapeHtml(localizeAccountAlias(m.alias)))
                           : m.hasBinding
-                            ? t("已绑定群专属会话 · 点击进入「{0}」({1}) 页面", escapeHtml(m.alias), escapeHtml(cat.label))
-                            : t("点击进入「{0}」({1}) 原生会话页", escapeHtml(m.alias), escapeHtml(cat.label));
+                            ? t("已绑定群专属会话 · 点击进入「{0}」({1}) 页面", escapeHtml(localizeAccountAlias(m.alias)), escapeHtml(cat.label))
+                            : t("点击进入「{0}」({1}) 原生会话页", escapeHtml(localizeAccountAlias(m.alias)), escapeHtml(cat.label));
                         return `
                           <button
                             class="group-member-chip ${m.isNeedsAuth ? "warn" : m.isBusy ? "busy" : m.loggedOut ? "offline" : m.warm ? "warm" : ""}"
@@ -12960,7 +13009,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
                             type="button"
                           >
                             <span class="group-chip-dot"></span>
-                            <span class="group-chip-name">${escapeHtml(m.alias)}</span>
+                            <span class="group-chip-name">${escapeHtml(localizeAccountAlias(m.alias))}</span>
                             ${m.hasBinding ? `<span class="group-chip-provider">${tHtml("会话")}</span>` : ""}
                           </button>
                         `;
@@ -13131,7 +13180,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
                             data-group-target-provider="${escapeHtml(m.key.providerId)}"
                             data-group-target-uuid="${escapeHtml(m.key.uuid)}"
                             type="button"
-                          >${orderPrefix}@${escapeHtml(m.alias)}</button>
+                          >${orderPrefix}@${escapeHtml(localizeAccountAlias(m.alias))}</button>
                         `;
                       })
                       .join("")}
@@ -18281,7 +18330,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         ? {
             providerId: acc.providerId,
             uuid: acc.uuid,
-            displayName: acc.alias,
+            displayName: localizeAccountAlias(acc.alias),
             isExternal: false,
             account: acc,
           }
@@ -18310,7 +18359,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       return {
         providerId: candidate.providerId,
         uuid: candidate.uuid,
-        displayName: candidate.alias,
+        displayName: localizeAccountAlias(candidate.alias),
         isExternal: false,
         account: candidate,
       };
@@ -19114,6 +19163,12 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#update-recheck-btn")?.addEventListener("click", async () => {
     await runCheckForUpdates(false);
+  });
+
+  document.querySelector("#update-later-btn")?.addEventListener("click", async () => {
+    const version = updateState.result?.latestVersion;
+    if (version) snoozeUpdateDialog(version);
+    await setModal({ kind: "none" });
   });
 
   document.querySelector("#update-install-btn")?.addEventListener("click", async () => {

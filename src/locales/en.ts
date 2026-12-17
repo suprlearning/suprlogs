@@ -1549,4 +1549,6 @@ export const english = {
   "导入账号与设置": "Import accounts & settings",
   "JSON 中没有可导入的账号列表": "No importable account list found in this JSON",
   "导入完成：新增 {0} 个账号，更新 {1} 个，跳过 {2} 个。导入的账号需要重新登录。": "Import done: {0} new accounts, {1} updated, {2} skipped. Imported accounts need to log in again.",
+  "待登录账号": "Account awaiting sign-in",
+  "立即更新": "Update now",
 } as const;
