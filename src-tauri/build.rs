@@ -3,6 +3,8 @@ const APP_COMMANDS: &[&str] = &[
   "select_provider",
   "add_account",
   "rename_account",
+  "set_account_tags",
+  "import_accounts_metadata",
   "test_account_proxy",
   "update_relay_proxy_settings",
   "fetch_subscription_nodes",

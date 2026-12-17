@@ -11,6 +11,8 @@
     "allow-select-provider",
     "allow-add-account",
     "allow-rename-account",
+    "allow-set-account-tags",
+    "allow-import-accounts-metadata",
     "allow-test-account-proxy",
     "allow-update-relay-proxy-settings",
     "allow-fetch-subscription-nodes",

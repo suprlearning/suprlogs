@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-import-accounts-metadata"
+description = "Enables the import_accounts_metadata command without any pre-configured scope."
+commands.allow = ["import_accounts_metadata"]
+
+[[permission]]
+identifier = "deny-import-accounts-metadata"
+description = "Denies the import_accounts_metadata command without any pre-configured scope."
+commands.deny = ["import_accounts_metadata"]
