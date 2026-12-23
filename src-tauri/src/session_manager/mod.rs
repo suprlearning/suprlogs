@@ -958,7 +958,6 @@ pub struct SessionManager {
   group_worker_semaphore: Arc<tokio::sync::Semaphore>,
   #[cfg(windows)]
   windows_cookie_read_semaphore: Arc<tokio::sync::Semaphore>,
-  #[cfg(windows)]
   windows_protocol_cookie_cache: std::sync::Mutex<HashMap<AccountKey, (String, u64)>>,
   #[cfg(any(desktop, target_os = "android"))]
   cue_login_state: std::sync::Mutex<PendingCueLoginState>,
@@ -1066,7 +1065,6 @@ impl SessionManager {
       group_worker_semaphore: Arc::new(tokio::sync::Semaphore::new(GROUP_MAX_CONCURRENT_WORKERS)),
       #[cfg(windows)]
       windows_cookie_read_semaphore: Arc::new(tokio::sync::Semaphore::new(2)),
-      #[cfg(windows)]
       windows_protocol_cookie_cache: std::sync::Mutex::new(HashMap::new()),
       #[cfg(any(desktop, target_os = "android"))]
       cue_login_state: std::sync::Mutex::new(PendingCueLoginState::default()),

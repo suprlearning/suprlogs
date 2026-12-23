@@ -1039,7 +1039,7 @@ pub async fn send_and_stream_reply(
   let mut text_blocks = Vec::new();
   let mut uploaded_files: Vec<(String, String)> = Vec::new();
   for att in attachments {
-    if let Some(ref ext) = att.extracted_text {
+    if let Some(ext) = crate::doc_extract::extract_attachment_text(att) {
       let clean = ext.trim();
       if !clean.is_empty() {
         text_blocks.push(format!("[附件 {} 内容]\n{}", att.name, clean));

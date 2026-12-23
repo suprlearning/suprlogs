@@ -2262,7 +2262,7 @@ impl SessionManager {
       let apply_res: Result<Option<platform::CookieExpirySummary>, String> = async {
         platform::verify_desktop_profile_binding(&wv, parsed_uuid, profile_dir).await?;
         #[cfg(windows)]
-        platform::write_windows_cookie_specs(&wv, specs).await?;
+        platform::write_windows_cookie_specs(&wv, specs, &[]).await?;
         #[cfg(not(windows))]
         for cookie in tauri_cookies {
           wv.set_cookie(cookie)

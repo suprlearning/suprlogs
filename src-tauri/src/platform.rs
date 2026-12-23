@@ -3030,6 +3030,7 @@ pub fn imported_cookie_to_tauri(
 pub async fn write_windows_cookie_specs(
   webview: &tauri::Webview,
   specs: &[ImportedCookieSpec],
+  clear_hosts: &[String],
 ) -> Result<(), String> {
   use std::collections::HashSet;
   use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -3056,6 +3057,11 @@ pub async fn write_windows_cookie_specs(
     })
     .collect();
 
+  let clear_host_set: HashSet<String> = clear_hosts
+    .iter()
+    .map(|h| h.trim().trim_start_matches('.').to_ascii_lowercase())
+    .filter(|h| !h.is_empty())
+    .collect();
   let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
   let pending_specs = specs.to_vec();
   webview
@@ -3099,7 +3105,7 @@ pub async fn write_windows_cookie_specs(
           Ok(())
         };
 
-        if replace_conflicts.is_empty() {
+        if replace_conflicts.is_empty() && clear_host_set.is_empty() {
           apply_all(&manager, pending_specs)?;
           let _ = sender.send(Ok(()));
           return Ok::<(), windows::core::Error>(());
@@ -3124,7 +3130,11 @@ pub async fn write_windows_cookie_specs(
                   let domain = take_pwstr(raw).to_ascii_lowercase();
                   old.Path(&mut raw)?;
                   let path = take_pwstr(raw);
-                  if replace_conflicts.contains(&(name, domain, path)) {
+                  let domain_host = domain.trim_start_matches('.');
+                  let clear_match = clear_host_set
+                    .iter()
+                    .any(|h| domain_host == h || domain_host.ends_with(&format!(".{h}")));
+                  if clear_match || replace_conflicts.contains(&(name, domain, path)) {
                     let _ = mgr_cb.DeleteCookie(&old);
                   }
                 }

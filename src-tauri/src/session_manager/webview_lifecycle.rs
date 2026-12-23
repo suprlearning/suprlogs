@@ -2014,6 +2014,7 @@ impl SessionManager {
   #[cfg(desktop)]
   const INITIAL_PROXY_LOAD_TIMEOUT_MS: u64 = 30_000;
 
+  #[cfg(desktop)]
   fn spawn_fg_early_paint_probe(
     self: &Arc<Self>,
     app: AppHandle,
@@ -2093,6 +2094,7 @@ impl SessionManager {
     });
   }
 
+  #[cfg(desktop)]
   pub(super) async fn navigate_desktop_account(
     self: &Arc<Self>,
     app: &AppHandle,
@@ -2200,7 +2202,7 @@ impl SessionManager {
       .await?;
     }
 
-    let entry_url = entry_url_str
+    let entry_url: Url = entry_url_str
       .parse()
       .map_err(|err| format!("服务入口地址错误: {err}"))?;
     {
