@@ -59,6 +59,7 @@ const APP_COMMANDS: &[&str] = &[
   "reveal_downloaded_file",
   "pick_download_directory",
   "switch_account",
+  "open_muse_connections",
   "set_modal_active",
   "set_ui_zoom",
   "set_desktop_drawer_open",

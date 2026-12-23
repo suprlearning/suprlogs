@@ -1,4 +1,12 @@
 export const indonesian = {
+  "Muse 连接": "Koneksi Muse",
+  "打开 Muse Connections 面板": "Buka panel Muse Connections",
+  "把你的 Muse 与其他人的 Muse 连接起来": "Hubungkan Muse kamu dengan Muse orang lain",
+  "Muse Connections 是 Muse 官方功能：把你的 Muse 与其他人的 Muse 连接起来，方便互相协作与共享。在这里选择账号，即可在该账号自己的登录会话中打开 muse.ai/connections。": "Muse Connections adalah fitur resmi Muse untuk menghubungkan Muse kamu dengan Muse orang lain, supaya bisa saling bekerja sama dan berbagi. Pilih akun di sini, halaman muse.ai/connections akan terbuka di sesi login akun itu sendiri.",
+  "打开后按页面提示邀请或接受连接即可。Suprlogs 只负责在对应账号中打开官方页面，不保存你的连接数据，也不会自动发送邀请或消息。": "Setelah terbuka, ikuti petunjuk di halaman itu untuk mengundang atau menerima koneksi. Suprlogs hanya membuka halaman resminya di akun yang dipilih, tidak menyimpan data koneksimu, dan tidak mengirim undangan atau pesan otomatis.",
+  "打开 Connections": "Buka Connections",
+  "暂无 Muse 账号，请先添加并登录一个 Muse 账号。": "Belum ada akun Muse. Tambahkan dan login satu akun Muse dulu yah.",
+  "轻量模式 · 打开时自动切回网页模式": "Mode ringan · otomatis kembali ke mode web saat dibuka",
   "界面语言": "Bahasa",
   "跟随系统": "Ikuti sistem",
   "纽约": "New York",
@@ -1563,6 +1571,7 @@ export const indonesian = {
 };
 
 export const backendExactId: Readonly<Record<string, string>> = {
+  "未找到对应的 Muse 账号": "Akun Muse-nya tidak ditemukan",
   "WireGuard 配置 Endpoint 格式无效": "Format Endpoint di konfigurasi WireGuard tidak valid",
   "WireGuard 配置 Endpoint 缺少有效端口": "Endpoint konfigurasi WireGuard tidak punya port yang valid",
   "WireGuard 配置 Endpoint 缺少主机名": "Endpoint konfigurasi WireGuard tidak punya hostname",

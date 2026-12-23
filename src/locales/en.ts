@@ -1,4 +1,12 @@
 export const english = {
+  "Muse 连接": "Muse Connections",
+  "打开 Muse Connections 面板": "Open the Muse Connections panel",
+  "把你的 Muse 与其他人的 Muse 连接起来": "Connect your Muse with other people's Muse",
+  "Muse Connections 是 Muse 官方功能：把你的 Muse 与其他人的 Muse 连接起来，方便互相协作与共享。在这里选择账号，即可在该账号自己的登录会话中打开 muse.ai/connections。": "Muse Connections is Muse's official feature for connecting your Muse with other people's Muse so you can collaborate and share. Pick an account here and muse.ai/connections opens inside that account's own signed-in session.",
+  "打开后按页面提示邀请或接受连接即可。Suprlogs 只负责在对应账号中打开官方页面，不保存你的连接数据，也不会自动发送邀请或消息。": "Once it opens, follow the page to invite or accept a connection. Suprlogs only opens the official page in the account you pick; it does not store your connection data or send invites or messages automatically.",
+  "打开 Connections": "Open Connections",
+  "暂无 Muse 账号，请先添加并登录一个 Muse 账号。": "No Muse account yet. Add and sign in to a Muse account first.",
+  "轻量模式 · 打开时自动切回网页模式": "Light mode · switches back to web mode when opened",
   "界面语言": "Language",
   "跟随系统": "System default",
   "纽约": "New York",

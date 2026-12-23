@@ -67,6 +67,7 @@
     "allow-reveal-downloaded-file",
     "allow-pick-download-directory",
     "allow-switch-account",
+    "allow-open-muse-connections",
     "allow-set-modal-active",
     "allow-set-ui-zoom",
     "allow-set-desktop-drawer-open",

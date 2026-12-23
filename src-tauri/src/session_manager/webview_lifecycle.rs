@@ -308,6 +308,77 @@ impl SessionManager {
     self.switch_account_internal(app, key, false).await
   }
 
+  /// Buka panel Muse Connections (muse.ai/connections) di dalam
+  /// webview akun Muse itu sendiri, memakai sesi login akun tersebut.
+  /// Tidak ada API Connections yang dikarang dan tidak ada kredensial yang
+  /// disimpan: ini hanya navigasi ke halaman resmi Muse di sesi akunnya.
+  pub async fn open_muse_connections(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    raw_uuid: &str,
+  ) -> Result<ManagerSnapshot, String> {
+    const CONNECTIONS_URL: &str = "https://muse.ai/connections";
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let key = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: uuid.clone(),
+    };
+    let needs_web_mode = {
+      let locked = self.inner.lock().await;
+      if !locked.conflicts.is_empty() {
+        return Err("存在 UUID 归属冲突，已停留在管理页".to_string());
+      }
+      let acc = locked
+        .store
+        .accounts
+        .iter()
+        .find(|a| a.provider_id.is_muse() && a.uuid == uuid)
+        .ok_or_else(|| "未找到对应的 Muse 账号".to_string())?;
+      Self::uses_native_direct_stage(acc)
+    };
+    if needs_web_mode {
+      // Akun mode ringan tidak punya webview; alihkan ke mode web dulu
+      // supaya halaman Connections bisa dibuka di sesi akun ini.
+      self
+        .set_account_lightweight_chat(app, "muse", &uuid, false)
+        .await?;
+    }
+    {
+      let mut locked = self.inner.lock().await;
+      locked
+        .pending_open_urls
+        .insert(key.clone(), CONNECTIONS_URL.to_string());
+    }
+    let snap = self.switch_account_internal(app, key.clone(), false).await?;
+    #[cfg(desktop)]
+    {
+      // Webview yang sudah hangat/aktif tidak menavigasi ulang saat switch,
+      // jadi arahkan langsung ke halaman Connections.
+      let label = {
+        let mut locked = self.inner.lock().await;
+        // Bila pending URL sudah dikonsumsi saat webview dibuat, navigasi
+        // awal sudah menuju Connections; jangan navigasi ulang.
+        let still_pending = locked.pending_open_urls.remove(&key).is_some();
+        if still_pending {
+          locked
+            .warm_pool
+            .get(&key)
+            .map(|entry| entry.webview_label.clone())
+        } else {
+          None
+        }
+      };
+      if let Some(label) = label {
+        if let Some(webview) = app.get_webview(&label) {
+          if let Ok(url) = Url::parse(CONNECTIONS_URL) {
+            let _ = webview.navigate(url);
+          }
+        }
+      }
+    }
+    Ok(snap)
+  }
+
   pub async fn switch_account_by_index(
     self: &Arc<Self>,
     app: &AppHandle,

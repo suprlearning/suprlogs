@@ -941,6 +941,15 @@ async fn switch_account(
 }
 
 #[tauri::command]
+async fn open_muse_connections(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  mgr.open_muse_connections(&app, &uuid).await
+}
+
+#[tauri::command]
 async fn set_modal_active(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -3194,6 +3203,7 @@ pub fn run() {
       reveal_downloaded_file,
       pick_download_directory,
       switch_account,
+      open_muse_connections,
       set_modal_active,
       set_ui_zoom,
       set_desktop_drawer_open,

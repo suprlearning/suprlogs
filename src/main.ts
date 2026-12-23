@@ -555,6 +555,7 @@ type ModalMode =
       error?: string;
     }
   | { kind: "update" }
+  | { kind: "muse-connections" }
   | { kind: "donation"; source: "auto" | "about" | "header" }
   | { kind: "community"; loading: boolean; data: CommunityQrInfo | null; error?: string }
   | { kind: "cue-auth"; providerId?: ProviderId; uuid: string }
@@ -4284,6 +4285,7 @@ function renderDesktopContactsTab(
       <button id="sort-quota-btn" class="wx-tool-chip" title="${tHtml("按剩余额度降序排列 {0}", escapeHtml(localizeProviderShortName(provider)))}" type="button">${ICON_SORT}<span>${tHtml("额度排序")}</span></button>
       <button id="sync-all-btn" class="wx-tool-chip" title="${tHtml("刷新全平台可用额度")}" type="button">${ICON_REFRESH}<span>${tHtml("刷额度")}</span></button>
       <button id="open-dashboard-btn" class="wx-tool-chip ${alertCount > 0 ? "has-alert" : ""}" title="${tHtml("额度与登录态总览看板")}" type="button"><span>${tHtml("总览")}</span>${alertCount > 0 ? `<span class="wx-tool-alert-dot">${alertCount > 99 ? "99+" : alertCount}</span>` : ""}</button>
+      <button id="open-muse-connections-btn" class="wx-tool-chip" title="${tHtml("打开 Muse Connections 面板")}" type="button">${ICON_CONTACTS}<span>${tHtml("Muse 连接")}</span></button>
       <button class="wx-tool-chip" data-desktop-quick-action="custom-provider" title="${tHtml("添加自定义隔离网页站点")}" type="button">${ICON_PLUS}<span>${tHtml("自定义站点")}</span></button>
     </div>
     ${renderAccountTagFilterBar(state)}
@@ -9293,6 +9295,44 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       </div>
     `;
   }
+  if (modal.kind === "muse-connections") {
+    const museAccs = state.accounts.filter((a) => a.providerId === "muse");
+    return `
+      <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
+        <div class="modal-card dashboard-modal-card">
+          <div class="modal-title">${tHtml("Muse 连接")}</div>
+          <div class="modal-desc">${tHtml("Muse Connections 是 Muse 官方功能：把你的 Muse 与其他人的 Muse 连接起来，方便互相协作与共享。在这里选择账号，即可在该账号自己的登录会话中打开 muse.ai/connections。")}</div>
+          <div class="modal-hint">${tHtml("打开后按页面提示邀请或接受连接即可。Suprlogs 只负责在对应账号中打开官方页面，不保存你的连接数据，也不会自动发送邀请或消息。")}</div>
+          ${
+            museAccs.length === 0
+              ? `<div class="modal-hint">${tHtml("暂无 Muse 账号，请先添加并登录一个 Muse 账号。")}</div>`
+              : `<div class="dash-alerts-list">
+                  ${museAccs
+                    .map(
+                      (acc) => `
+                    <div class="dash-alert-item">
+                      <div class="dash-alert-info">
+                        <span class="wx-brand-tag">Muse</span>
+                        <span class="dash-alert-alias">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
+                        <span class="dash-status-pill ${acc.authState === "authenticated" ? "ok" : "err"}">${acc.authState === "authenticated" ? tHtml("已登录") : tHtml("未登录")}</span>
+                        ${acc.lightweightChat ? `<span class="dash-sub-note">${tHtml("轻量模式 · 打开时自动切回网页模式")}</span>` : ""}
+                      </div>
+                      <div class="dash-alert-ops">
+                        <button class="btn mini-test-btn primary" data-muse-connections-uuid="${escapeHtml(acc.uuid)}" type="button">${tHtml("打开 Connections")}</button>
+                      </div>
+                    </div>
+                  `
+                    )
+                    .join("")}
+                </div>`
+          }
+          <div class="modal-footer">
+            <button id="modal-cancel-btn" class="btn primary" type="button">${tHtml("关闭")}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
   if (modal.kind === "dashboard") {
     const dModal = modal;
     const enabledProvs = state.providers.filter((p) => p.enabled);
@@ -10451,6 +10491,15 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
               <span class="me-cell-sub">${tHtml("剩余额度、Cookie 有效期总览与一键切换")}</span>
             </span>
             ${collectDashboardAlertItems(state).length > 0 ? `<span class="me-update-badge">${tHtml("{0} 提醒", collectDashboardAlertItems(state).length)}</span>` : ""}
+            <span class="me-cell-arrow">›</span>
+          </button>
+          <button id="open-muse-connections-btn" class="me-cell" type="button">
+            <span class="me-cell-icon">${ICON_CONTACTS}</span>
+            <span class="me-cell-main">
+              <span class="me-cell-label">${tHtml("Muse 连接")}</span>
+              <span class="me-cell-sub">${tHtml("把你的 Muse 与其他人的 Muse 连接起来")}</span>
+            </span>
+            <span class="me-cell-val">${state.accounts.filter((a) => a.providerId === "muse").length}</span>
             <span class="me-cell-arrow">›</span>
           </button>
           <button id="open-custom-provider-btn" class="me-cell" type="button">
@@ -22044,6 +22093,20 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#open-dashboard-btn")?.addEventListener("click", () => {
     void openDashboardModal();
+  });
+  document.querySelector("#open-muse-connections-btn")?.addEventListener("click", async () => {
+    if (modal.kind !== "none") return;
+    await setModal({ kind: "muse-connections" });
+  });
+  document.querySelectorAll<HTMLElement>("[data-muse-connections-uuid]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const uuid = btn.dataset.museConnectionsUuid;
+      if (!uuid) return;
+      await setModal({ kind: "none" });
+      viewMode = "provider";
+      clearUnreadForTarget(unreadKeyForAccount("muse", uuid));
+      await callCommand("open_muse_connections", { uuid }, { providerId: "muse", uuid });
+    });
   });
   document.querySelector("#open-custom-provider-btn")?.addEventListener("click", () => {
     void openCustomProviderModal();
