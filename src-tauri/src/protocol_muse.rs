@@ -1594,7 +1594,10 @@ fn build_muse_approval_request(item: &Value, approval_id: String) -> DirectAppro
         .get("server_presentation")
         .and_then(|sp| sp.get("decision_options"))
         .and_then(|v| v.as_array())
-    });
+    })
+    .or_else(|| item.get("allowed_decisions").and_then(|v| v.as_array()))
+    .or_else(|| item.get("available_decisions").and_then(|v| v.as_array()))
+    .or_else(|| item.get("actions").and_then(|v| v.as_array()));
   if let Some(arr) = raw_opts {
     for opt in arr {
       if resolved_scope.is_none() {
@@ -1659,10 +1662,33 @@ fn build_muse_approval_request(item: &Value, approval_id: String) -> DirectAppro
     .or_else(|| item.get("expected_message_revision"))
     .and_then(|v| v.as_i64());
 
-  let hint_parts: Vec<&str> = ["approval_type", "tool_name", "action_type"]
+  let mut hint_parts: Vec<String> = ["approval_type", "tool_name", "action_type"]
     .into_iter()
-    .filter_map(|k| item.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()))
+    .filter_map(|k| {
+      item
+        .get(k)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+    })
     .collect();
+  for flag in ["credential_selection_required", "vault_preapproval"] {
+    let present = item
+      .get(flag)
+      .is_some_and(|v| v.as_bool().unwrap_or(true));
+    if present {
+      hint_parts.push(flag.to_string());
+    }
+  }
+  if let Some(slug) = item
+    .get("connector_slug")
+    .and_then(|v| v.as_str())
+    .map(str::trim)
+    .filter(|s| !s.is_empty())
+  {
+    hint_parts.push(format!("connector:{slug}"));
+  }
   let display_hint = if hint_parts.is_empty() {
     None
   } else {
@@ -5062,44 +5088,64 @@ pub async fn poll_and_decide_pending_approvals<F>(
   proxy_url: Option<&url::Url>,
   cookie_header: &str,
   pick_decision: F,
-) -> Result<usize, String>
+) -> Result<(usize, bool), String>
 where
   F: Fn(&DirectApprovalRequest) -> Option<String>,
 {
   if cookie_header.trim().is_empty() {
-    return Ok(0);
+    return Ok((0, false));
   }
+  let deadline = tokio::time::Instant::now() + Duration::from_secs(28);
   let client = build_protocol_http_client(proxy_url, 15)?;
   let mut conn = match connect_muse_noise(&client, proxy_url, cookie_header).await {
     ProtocolOutcome::Ok(c) => c,
     ProtocolOutcome::NeedsAuth(m) | ProtocolOutcome::FallbackWebView(m) => return Err(m),
-    ProtocolOutcome::NeedsApproval { .. } => return Ok(0),
+    ProtocolOutcome::NeedsApproval { .. } => return Ok((0, false)),
   };
   let pending = conn.fetch_all_pending_approvals().await;
   if pending.is_empty() {
-    return Ok(0);
+    return Ok((0, false));
   }
   let mut resolved_count = 0usize;
+  let mut transport_err: Option<String> = None;
+  let mut has_more = false;
   for req in pending {
+    if tokio::time::Instant::now() >= deadline {
+      has_more = true;
+      break;
+    }
     let Some(raw_decision) = pick_decision(&req) else {
       continue;
     };
-    if let Ok((status, _)) = conn
+    match conn
       .decide_approval(
         &req.approval_id,
         &raw_decision,
         req.message_revision,
         req.allow_always_scope.as_deref(),
-        Duration::from_secs(10),
+        Duration::from_secs(6),
       )
       .await
     {
-      if (200..300).contains(&status) {
-        resolved_count += 1;
+      Ok((status, _)) => {
+        if (200..300).contains(&status) {
+          resolved_count += 1;
+          has_more = true;
+        }
+      }
+      Err(err) => {
+        if transport_err.is_none() {
+          transport_err = Some(err);
+        }
       }
     }
   }
-  Ok(resolved_count)
+  if resolved_count == 0 {
+    if let Some(err) = transport_err {
+      return Err(err);
+    }
+  }
+  Ok((resolved_count, has_more))
 }
 
 #[cfg(test)]

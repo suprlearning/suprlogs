@@ -1,6 +1,7 @@
 #[cfg(desktop)]
 mod browser_bridge;
 mod desktop_tools;
+mod doc_extract;
 mod extensions;
 mod group_orchestrator;
 mod group_transport;
@@ -13,6 +14,7 @@ mod platform;
 mod protocol_client;
 mod protocol_cue;
 mod protocol_dot;
+mod protocol_gemini;
 mod protocol_hark;
 mod protocol_muse;
 mod protocol_xiaodou;
@@ -87,6 +89,8 @@ async fn add_account(
   proxy_pool_id: Option<String>,
   proxy_pool_node_id: Option<String>,
   proxy_via_relay: Option<bool>,
+  proxy_relay_url: Option<String>,
+  proxy_skip_system_proxy: Option<bool>,
 ) -> Result<ManagerSnapshot, String> {
   mgr
     .add_account(
@@ -99,6 +103,8 @@ async fn add_account(
       proxy_pool_id.as_deref(),
       proxy_pool_node_id.as_deref(),
       proxy_via_relay,
+      proxy_relay_url.as_deref(),
+      proxy_skip_system_proxy,
     )
     .await
 }
@@ -116,6 +122,8 @@ async fn rename_account(
   proxy_pool_id: Option<String>,
   proxy_pool_node_id: Option<String>,
   proxy_via_relay: Option<bool>,
+  proxy_relay_url: Option<String>,
+  proxy_skip_system_proxy: Option<bool>,
 ) -> Result<ManagerSnapshot, String> {
   mgr
     .update_account_settings(
@@ -128,6 +136,8 @@ async fn rename_account(
       proxy_pool_id.as_deref(),
       proxy_pool_node_id.as_deref(),
       proxy_via_relay,
+      proxy_relay_url.as_deref(),
+      proxy_skip_system_proxy,
     )
     .await
 }
@@ -367,6 +377,32 @@ async fn logout_dot_account(
     return Err("仅账号管理页可以退出 ChatGPT Dot 账号".to_string());
   }
   mgr.logout_dot_account(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn start_gemini_browser_login(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以发起 Gemini 外部浏览器登录".to_string());
+  }
+  mgr.start_gemini_browser_login(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn cancel_gemini_browser_login(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以取消 Gemini 登录等待".to_string());
+  }
+  mgr.cancel_gemini_browser_login(&app, &uuid).await
 }
 
 #[tauri::command]
@@ -805,6 +841,12 @@ fn infer_picked_mime(path: &std::path::Path) -> &'static str {
     "flac" => "audio/flac",
     "aac" => "audio/aac",
     "pdf" => "application/pdf",
+    "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "doc" => "application/msword",
+    "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "xls" => "application/vnd.ms-excel",
+    "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "ppt" => "application/vnd.ms-powerpoint",
     "zip" => "application/zip",
     "7z" => "application/x-7z-compressed",
     "tar" => "application/x-tar",
@@ -959,6 +1001,16 @@ async fn set_modal_active(
 }
 
 #[tauri::command]
+async fn focus_manager_webview(webview: tauri::Webview) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("Hanya halaman pengelola akun yang boleh meminta fokus".to_string());
+  }
+  #[cfg(desktop)]
+  platform::focus_desktop_webview(&webview);
+  Ok(())
+}
+
+#[tauri::command]
 async fn set_ui_zoom(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -1105,6 +1157,8 @@ async fn test_account_proxy(
   proxy_pool_id: Option<String>,
   proxy_pool_node_id: Option<String>,
   proxy_via_relay: Option<bool>,
+  proxy_relay_url: Option<String>,
+  proxy_skip_system_proxy: Option<bool>,
 ) -> Result<ProxyTestResult, String> {
   if webview.label() != "manager" {
     return Err("仅账号管理页可以测试代理连接".to_string());
@@ -1118,6 +1172,8 @@ async fn test_account_proxy(
       proxy_pool_id.as_deref(),
       proxy_pool_node_id.as_deref(),
       proxy_via_relay,
+      proxy_relay_url.as_deref(),
+      proxy_skip_system_proxy,
     )
     .await
 }
@@ -1319,6 +1375,10 @@ async fn update_app_settings(
   clear_reply_sound_custom: Option<bool>,
   notify_only_when_background: Option<bool>,
   download_directory: Option<String>,
+  translation_engine: Option<String>,
+  translation_target_lang: Option<String>,
+  translation_secondary_lang: Option<String>,
+  translation_muse_uuids: Option<Vec<String>>,
 ) -> Result<ManagerSnapshot, String> {
   if webview.label() != "manager" {
     return Err("仅账号管理页可以修改应用设置".to_string());
@@ -1344,7 +1404,27 @@ async fn update_app_settings(
       clear_reply_sound_custom,
       notify_only_when_background,
       download_directory,
+      translation_engine,
+      translation_target_lang,
+      translation_secondary_lang,
+      translation_muse_uuids,
     )
+    .await
+}
+
+#[tauri::command]
+async fn translate_text(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  text: String,
+  target_lang_override: Option<String>,
+) -> Result<storage::TranslateTextResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅主管理页可调用翻译".to_string());
+  }
+  mgr
+    .translate_text(&app, &text, target_lang_override.as_deref())
     .await
 }
 
@@ -2240,6 +2320,18 @@ async fn self_hosted_sync_list_devices(
 }
 
 #[tauri::command]
+async fn self_hosted_sync_refresh_profile(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以刷新同步账号状态".to_string());
+  }
+  mgr.self_hosted_sync_refresh_profile(&app).await
+}
+
+#[tauri::command]
 async fn self_hosted_sync_revoke_device(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -2500,6 +2592,137 @@ async fn save_cached_media_to_downloads(
   mgr
     .save_cached_media_to_downloads(&app, cache_file, suggested_name)
     .await
+}
+
+#[tauri::command]
+async fn save_media_url_to_downloads(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  url: String,
+  suggested_name: Option<String>,
+  mime_type: Option<String>,
+  provider_id: Option<String>,
+  account_uuid: Option<String>,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以保存附件".to_string());
+  }
+  mgr
+    .save_media_url_to_downloads(&app, url, suggested_name, mime_type, provider_id, account_uuid)
+    .await
+}
+
+fn cleanup_stale_dropped_attachments(app_data_dir: std::path::PathBuf) {
+  let dir = app_data_dir.join("dropped_attachments");
+  let Ok(entries) = std::fs::read_dir(&dir) else {
+    return;
+  };
+  let now = std::time::SystemTime::now();
+  let max_age = std::time::Duration::from_secs(24 * 3600);
+  for entry in entries.flatten() {
+    let Ok(meta) = entry.metadata() else {
+      continue;
+    };
+    if !meta.is_file() {
+      continue;
+    }
+    let Ok(modified) = meta.modified() else {
+      continue;
+    };
+    if now
+      .duration_since(modified)
+      .is_ok_and(|age| age > max_age)
+    {
+      let _ = std::fs::remove_file(entry.path());
+    }
+  }
+}
+
+// Upstream 0.9.8: drag-drop file besar (>50MB, desktop) di-stage per chunk
+// ke app-data lalu dilampirkan sebagai local path. Cap 500MB, nama file
+// disanitasi, hanya webview manager.
+#[tauri::command]
+async fn stage_dropped_attachment_chunk(
+  app: AppHandle,
+  webview: tauri::Webview,
+  upload_id: String,
+  file_name: String,
+  mime_type: String,
+  chunk_base64: String,
+  append: bool,
+  is_last: bool,
+) -> Result<Option<PickedLocalAttachment>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以暂存附件".to_string());
+  }
+  if upload_id.is_empty()
+    || upload_id.len() > 64
+    || !upload_id
+      .chars()
+      .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+  {
+    return Err("无效的上传标识".to_string());
+  }
+  let safe_name = std::path::Path::new(file_name.trim())
+    .file_name()
+    .and_then(|n| n.to_str())
+    .filter(|s| !s.is_empty() && *s != "." && *s != "..")
+    .unwrap_or("video.bin")
+    .to_string();
+  let dir = app
+    .path()
+    .app_data_dir()
+    .map_err(|e| format!("获取应用数据目录失败: {e}"))?
+    .join("dropped_attachments");
+  std::fs::create_dir_all(&dir).map_err(|e| format!("创建附件暂存目录失败: {e}"))?;
+  let target_path = dir.join(format!("{upload_id}_{safe_name}"));
+  use base64::Engine as _;
+  let bytes = base64::engine::general_purpose::STANDARD
+    .decode(chunk_base64.trim())
+    .map_err(|e| format!("解码附件分片失败: {e}"))?;
+  use std::io::Write;
+  let mut file = if append {
+    std::fs::OpenOptions::new()
+      .create(true)
+      .append(true)
+      .open(&target_path)
+      .map_err(|e| format!("打开暂存附件失败: {e}"))?
+  } else {
+    std::fs::File::create(&target_path).map_err(|e| format!("创建暂存附件失败: {e}"))?
+  };
+  let cur_len = file
+    .metadata()
+    .map_err(|e| format!("读取暂存附件大小失败: {e}"))?
+    .len();
+  const MAX_STAGED_BYTES: u64 = 500 * 1024 * 1024;
+  if cur_len.saturating_add(bytes.len() as u64) > MAX_STAGED_BYTES {
+    drop(file);
+    let _ = std::fs::remove_file(&target_path);
+    return Err("拖入文件超过 500MB 上限".to_string());
+  }
+  file
+    .write_all(&bytes)
+    .map_err(|e| format!("写入暂存附件失败: {e}"))?;
+  let total_size = cur_len.saturating_add(bytes.len() as u64);
+  if !is_last {
+    return Ok(None);
+  }
+  let resolved_mime = if mime_type.trim().is_empty() {
+    "application/octet-stream".to_string()
+  } else {
+    mime_type.trim().to_string()
+  };
+  Ok(Some(PickedLocalAttachment {
+    name: safe_name,
+    mime_type: resolved_mime,
+    size: total_size,
+    is_binary: true,
+    text_content: None,
+    data_base64: None,
+    preview_data_url: None,
+    local_path: Some(target_path.to_string_lossy().to_string()),
+  }))
 }
 
 #[tauri::command]
@@ -2917,6 +3140,77 @@ fn try_forward_cue_callback_from_cli() -> bool {
   true
 }
 
+
+#[cfg(desktop)]
+const DEFAULT_DESKTOP_WINDOW_WIDTH: f64 = 1360.0;
+#[cfg(desktop)]
+const DEFAULT_DESKTOP_WINDOW_HEIGHT: f64 = 860.0;
+
+#[cfg(desktop)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+struct DesktopWindowState {
+  width: f64,
+  height: f64,
+  #[serde(default)]
+  maximized: bool,
+}
+
+#[cfg(desktop)]
+fn desktop_window_state_path(app_data_dir: &std::path::Path) -> std::path::PathBuf {
+  app_data_dir.join("desktop-window-state.json")
+}
+
+#[cfg(desktop)]
+fn load_desktop_window_state(path: &std::path::Path) -> Option<DesktopWindowState> {
+  let raw = std::fs::read_to_string(path).ok()?;
+  let st: DesktopWindowState = serde_json::from_str(&raw).ok()?;
+  if !st.width.is_finite()
+    || !st.height.is_finite()
+    || !(760.0..=7680.0).contains(&st.width)
+    || !(520.0..=4320.0).contains(&st.height)
+  {
+    return None;
+  }
+  Some(st)
+}
+
+#[cfg(desktop)]
+fn save_desktop_window_state(win: &tauri::Window, path: &std::path::Path) {
+  if win.is_minimized().unwrap_or(false) || !win.is_visible().unwrap_or(true) {
+    return;
+  }
+  let maximized = win.is_maximized().unwrap_or(false);
+  let state = if maximized {
+    let prev = load_desktop_window_state(path);
+    DesktopWindowState {
+      width: prev.as_ref().map(|s| s.width).unwrap_or(DEFAULT_DESKTOP_WINDOW_WIDTH),
+      height: prev.as_ref().map(|s| s.height).unwrap_or(DEFAULT_DESKTOP_WINDOW_HEIGHT),
+      maximized: true,
+    }
+  } else {
+    let Ok(size) = win.inner_size() else {
+      return;
+    };
+    let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
+    let w = (size.width as f64) / scale;
+    let h = (size.height as f64) / scale;
+    if !w.is_finite() || !h.is_finite() || w < 760.0 || h < 520.0 {
+      return;
+    }
+    DesktopWindowState {
+      width: w.round(),
+      height: h.round(),
+      maximized: false,
+    }
+  };
+  if let Some(parent) = path.parent() {
+    let _ = std::fs::create_dir_all(parent);
+  }
+  if let Ok(raw) = serde_json::to_string(&state) {
+    let _ = std::fs::write(path, raw);
+  }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   #[cfg(desktop)]
@@ -2950,6 +3244,10 @@ pub fn run() {
   builder
     .setup(|app| {
       let app_data_dir = app.path().app_data_dir()?;
+      let cleanup_dir = app_data_dir.clone();
+      std::thread::spawn(move || cleanup_stale_dropped_attachments(cleanup_dir));
+      #[cfg(desktop)]
+      let win_state_path = desktop_window_state_path(&app_data_dir);
       let session_mgr = Arc::new(SessionManager::new(app_data_dir));
       app.manage(Arc::clone(&session_mgr));
 
@@ -2966,14 +3264,18 @@ pub fn run() {
           Some(icon) => icon,
           None => tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?,
         };
+        let win_state_path_tray = win_state_path.clone();
         let _tray = TrayIconBuilder::with_id("main-tray")
           .icon(tray_icon)
           .menu(&tray_menu)
           .tooltip("Suprlogs · Pengelola Akun AI")
           .show_menu_on_left_click(false)
-          .on_menu_event(|app_handle, event| match event.id().as_ref() {
+          .on_menu_event(move |app_handle, event| match event.id().as_ref() {
             "tray_toggle" => SessionManager::toggle_main_window(app_handle),
             "tray_quit" => {
+              if let Some(win) = app_handle.get_window("main") {
+                save_desktop_window_state(&win, &win_state_path_tray);
+              }
               QUIT_REQUESTED.store(true, Ordering::SeqCst);
               app_handle.exit(0);
             }
@@ -2996,9 +3298,20 @@ pub fn run() {
         });
         SessionManager::register_desktop_stop_shortcut(app.handle());
 
+        let saved_win_state = load_desktop_window_state(&win_state_path);
+        let init_win_w = saved_win_state
+          .as_ref()
+          .map(|s| s.width)
+          .unwrap_or(DEFAULT_DESKTOP_WINDOW_WIDTH);
+        let init_win_h = saved_win_state
+          .as_ref()
+          .map(|s| s.height)
+          .unwrap_or(DEFAULT_DESKTOP_WINDOW_HEIGHT);
+        let restore_maximized = saved_win_state.as_ref().is_some_and(|s| s.maximized);
+
         let main_window_builder = tauri::window::WindowBuilder::new(app, "main")
           .title(APP_TITLE)
-          .inner_size(1240.0, 800.0)
+          .inner_size(init_win_w, init_win_h)
           .min_inner_size(760.0, 520.0);
         #[cfg(target_os = "macos")]
         let main_window_builder = main_window_builder
@@ -3027,14 +3340,22 @@ pub fn run() {
         let _manager_wv = main_window.add_child(
           manager_builder,
           tauri::LogicalPosition::new(0.0, 0.0),
-          tauri::LogicalSize::new(1240.0, 800.0),
+          tauri::LogicalSize::new(init_win_w, init_win_h),
         )?;
         #[cfg(windows)]
         platform::lock_windows_manager_webview_zoom(&_manager_wv, initial_zoom);
         #[cfg(not(windows))]
         let _ = _manager_wv.set_zoom(initial_zoom);
 
+        platform::focus_desktop_webview(&_manager_wv);
+
+        if restore_maximized {
+          let _ = main_window.maximize();
+        }
+
         let app_for_resize = app.handle().clone();
+        let save_win_seq = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let win_state_path_evt = win_state_path.clone();
         let mgr_for_resize = Arc::clone(&session_mgr);
         main_window.on_window_event(move |event| match event {
           tauri::WindowEvent::Resized(_)
@@ -3049,6 +3370,18 @@ pub fn run() {
             let mgr_inner = Arc::clone(&mgr_for_resize);
             tauri::async_runtime::spawn(async move {
               mgr_inner.recompute_desktop_bounds(&app_inner).await;
+            });
+            let save_seq = save_win_seq.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+            let save_seq_ref = Arc::clone(&save_win_seq);
+            let app_save = app_for_resize.clone();
+            let path_save = win_state_path_evt.clone();
+            tauri::async_runtime::spawn(async move {
+              tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+              if save_seq_ref.load(Ordering::SeqCst) == save_seq {
+                if let Some(win) = app_save.get_window("main") {
+                  save_desktop_window_state(&win, &path_save);
+                }
+              }
             });
           }
           tauri::WindowEvent::Focused(focused) => {
@@ -3068,6 +3401,9 @@ pub fn run() {
             }
           }
           tauri::WindowEvent::CloseRequested { api, .. } => {
+            if let Some(win) = app_for_resize.get_window("main") {
+              save_desktop_window_state(&win, &win_state_path_evt);
+            }
             if !QUIT_REQUESTED.load(Ordering::SeqCst) && mgr_for_resize.minimize_to_tray_enabled() {
               api.prevent_close();
               mgr_for_resize.set_main_window_focused(false);
@@ -3174,6 +3510,8 @@ pub fn run() {
       cancel_dot_browser_login,
       complete_dot_oauth_callback,
       logout_dot_account,
+      start_gemini_browser_login,
+      cancel_gemini_browser_login,
       send_xiaodou_sms_code,
       login_xiaodou_sms_code,
       open_xiaodou_sso_login,
@@ -3205,6 +3543,7 @@ pub fn run() {
       switch_account,
       open_muse_connections,
       set_modal_active,
+      focus_manager_webview,
       set_ui_zoom,
       set_desktop_drawer_open,
       set_desktop_left_pane_width,
@@ -3215,6 +3554,7 @@ pub fn run() {
       dismiss_notice,
       trigger_quota_sync,
       update_app_settings,
+      translate_text,
       test_reply_notification,
       switch_direct_chat_topic,
       delete_direct_chat_topic,
@@ -3242,6 +3582,8 @@ pub fn run() {
       load_cached_media,
       load_chat_history,
       save_cached_media_to_downloads,
+      save_media_url_to_downloads,
+      stage_dropped_attachment_chunk,
       sync_group_message_reply,
       clear_group_messages,
       start_group_new_topic,
@@ -3286,6 +3628,7 @@ pub fn run() {
       pull_cloud_sync,
       self_hosted_sync_auth,
       self_hosted_sync_list_devices,
+      self_hosted_sync_refresh_profile,
       self_hosted_sync_revoke_device,
       self_hosted_sync_logout,
       self_hosted_sync_pull_events_now,

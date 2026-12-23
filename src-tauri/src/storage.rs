@@ -193,10 +193,46 @@ fn default_reply_sound_preset() -> String {
   "crystal".to_string()
 }
 
+/// Mesin terjemahan Suprlogs: hanya akun AI pengguna sendiri.
+/// Mesin "free" upstream (mengirim teks ke translate.googleapis.com)
+/// sengaja ditolak dan dinormalisasi ke "agent".
+pub fn normalize_translation_engine(raw: &str) -> String {
+  match raw.trim().to_ascii_lowercase().as_str() {
+    "brain" => "brain".to_string(),
+    // Nama upstream untuk jalur akun protokol; diterima sebagai alias.
+    "agent" | "muse_side_chat" => "agent".to_string(),
+    _ => "agent".to_string(),
+  }
+}
+
+fn default_translation_engine() -> String {
+  "agent".to_string()
+}
+
+fn default_translation_target_lang() -> String {
+  "id".to_string()
+}
+
+fn default_translation_secondary_lang() -> String {
+  "en".to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslateTextResult {
+  pub translated_text: String,
+  pub engine: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub account_name: Option<String>,
+}
+
 pub const MIN_UI_ZOOM_PERCENT: u16 = 70;
 pub const MAX_UI_ZOOM_PERCENT: u16 = 150;
 pub const MIN_WARM_DESKTOP_VIEWS: u8 = 2;
 pub const MAX_WARM_DESKTOP_VIEWS_LIMIT: u8 = 24;
+#[cfg(windows)]
+pub const DEFAULT_WARM_DESKTOP_VIEWS: u8 = 4;
+#[cfg(not(windows))]
 pub const DEFAULT_WARM_DESKTOP_VIEWS: u8 = 10;
 pub const DEFAULT_IDLE_RECLAIM_MINS: u16 = 30;
 pub const MAX_IDLE_RECLAIM_MINS: u16 = 180;
@@ -207,6 +243,24 @@ pub fn normalize_max_warm_desktop_views(raw: u8) -> u8 {
 
 pub fn normalize_idle_reclaim_mins(raw: u16) -> u16 {
   raw.min(MAX_IDLE_RECLAIM_MINS)
+}
+
+// Suprlogs: avatar yang boleh tersimpan hanya data:image kecil (hasil
+// canvas/unduhan backend) atau URL https (akan diunduh backend menjadi
+// data URL; UI tidak pernah memuatnya langsung karena CSP). Skema lain
+// (http:, javascript:, blob:, file:, ...) dibuang saat impor/sinkronisasi.
+pub fn sanitize_avatar_url(raw: Option<String>) -> Option<String> {
+  let value = raw?.trim().to_string();
+  if value.is_empty() {
+    return None;
+  }
+  if value.starts_with("data:image/") && value.len() < 480_000 {
+    return Some(value);
+  }
+  if value.starts_with("https://") && value.len() <= 2048 {
+    return Some(value);
+  }
+  None
 }
 
 fn default_max_warm_desktop_views() -> u8 {
@@ -574,6 +628,14 @@ pub struct AppSettings {
   pub notify_only_when_background: bool,
   #[serde(default)]
   pub ai_note_access_enabled: bool,
+  #[serde(default = "default_translation_engine")]
+  pub translation_engine: String,
+  #[serde(default = "default_translation_target_lang")]
+  pub translation_target_lang: String,
+  #[serde(default = "default_translation_secondary_lang")]
+  pub translation_secondary_lang: String,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub translation_muse_uuids: Vec<String>,
   #[serde(default)]
   pub relay_proxy: RelayProxyConfig,
   #[serde(default)]
@@ -613,6 +675,10 @@ impl Default for AppSettings {
       reply_sound_custom_data_url: None,
       notify_only_when_background: false,
       ai_note_access_enabled: false,
+      translation_engine: default_translation_engine(),
+      translation_target_lang: default_translation_target_lang(),
+      translation_secondary_lang: default_translation_secondary_lang(),
+      translation_muse_uuids: Vec::new(),
       relay_proxy: RelayProxyConfig::default(),
       webdav: WebDavConfig::default(),
       browser_bridge: BrowserBridgeConfig::default(),
@@ -739,6 +805,13 @@ pub struct AccountRecord {
   pub proxy_url: Option<String>,
   #[serde(default)]
   pub proxy_via_relay: bool,
+  /// Pre-proxy khusus akun (0.9.13): http/socks5/vless/vmess/ss/trojan/hy2/tuic.
+  /// Kosong = pakai pre-proxy global di panel proxy pool.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub proxy_relay_url: Option<String>,
+  /// true = langsung ke proxy landing, lewati proxy sistem (tanpa pre-proxy).
+  #[serde(default)]
+  pub proxy_skip_system_proxy: bool,
   #[serde(default)]
   pub proxy_pool_id: Option<String>,
   #[serde(default)]
@@ -1628,12 +1701,13 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
-      let avatar_url = item_obj
-        .get("avatarUrl")
-        .or_else(|| item_obj.get("avatar_url"))
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string())
-        .filter(|s| !s.is_empty());
+      let avatar_url = sanitize_avatar_url(
+        item_obj
+          .get("avatarUrl")
+          .or_else(|| item_obj.get("avatar_url"))
+          .and_then(|v| v.as_str())
+          .map(|s| s.to_string()),
+      );
       let auth_state = item_obj
         .get("authState")
         .or_else(|| item_obj.get("auth_state"))
@@ -1668,11 +1742,17 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         .or_else(|| item_obj.get("cookie_session_only"))
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-      let lightweight_chat = item_obj
-        .get("lightweightChat")
-        .or_else(|| item_obj.get("lightweight_chat"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+      // Gemini (dan Dot) protokol native murni: selalu lightweight, tidak
+      // pernah membuka WebView tertanam.
+      let lightweight_chat = if provider_id.is_dot() || provider_id.is_gemini() {
+        true
+      } else {
+        item_obj
+          .get("lightweightChat")
+          .or_else(|| item_obj.get("lightweight_chat"))
+          .and_then(|v| v.as_bool())
+          .unwrap_or(false)
+      };
       if cookie_expires_at_ms.is_some() {
         cookie_session_only = false;
       }
@@ -1718,6 +1798,27 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
       } else {
         false
       };
+      let proxy_relay_url = if proxy_pool_id.is_none() && proxy_url.is_some() && proxy_via_relay {
+        item_obj
+          .get("proxyRelayUrl")
+          .or_else(|| item_obj.get("proxy_relay_url"))
+          .and_then(|v| v.as_str())
+          .map(str::trim)
+          .filter(|s| !s.is_empty())
+          .map(ToString::to_string)
+      } else {
+        None
+      };
+      let proxy_skip_system_proxy =
+        if proxy_pool_id.is_none() && proxy_url.is_some() && !proxy_via_relay {
+          item_obj
+            .get("proxySkipSystemProxy")
+            .or_else(|| item_obj.get("proxy_skip_system_proxy"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+        } else {
+          false
+        };
       let cue_agents = item_obj
         .get("cueAgents")
         .or_else(|| item_obj.get("cue_agents"))
@@ -1744,6 +1845,8 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         auto_alias,
         proxy_url,
         proxy_via_relay,
+        proxy_relay_url,
+        proxy_skip_system_proxy,
         proxy_pool_id,
         proxy_pool_node_id,
         proxy_session_nonce,
@@ -1940,6 +2043,44 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
       .and_then(|v| v.as_bool())
     {
       settings.ai_note_access_enabled = ai_notes;
+    }
+    if let Some(engine) = settings_obj
+      .get("translationEngine")
+      .or_else(|| settings_obj.get("translation_engine"))
+      .and_then(|v| v.as_str())
+    {
+      settings.translation_engine = normalize_translation_engine(engine);
+    }
+    if let Some(lang) = settings_obj
+      .get("translationTargetLang")
+      .or_else(|| settings_obj.get("translation_target_lang"))
+      .and_then(|v| v.as_str())
+      .map(str::trim)
+      .filter(|s| !s.is_empty())
+    {
+      settings.translation_target_lang = lang.chars().take(24).collect();
+    }
+    if let Some(lang) = settings_obj
+      .get("translationSecondaryLang")
+      .or_else(|| settings_obj.get("translation_secondary_lang"))
+      .and_then(|v| v.as_str())
+      .map(str::trim)
+      .filter(|s| !s.is_empty())
+    {
+      settings.translation_secondary_lang = lang.chars().take(24).collect();
+    }
+    if let Some(arr) = settings_obj
+      .get("translationMuseUuids")
+      .or_else(|| settings_obj.get("translation_muse_uuids"))
+      .and_then(|v| v.as_array())
+    {
+      settings.translation_muse_uuids = arr
+        .iter()
+        .filter_map(|v| v.as_str())
+        .map(|s| s.trim().chars().take(160).collect::<String>())
+        .filter(|s| !s.is_empty())
+        .take(64)
+        .collect();
     }
     if let Some(relay_val) = settings_obj
       .get("relayProxy")
@@ -3056,9 +3197,36 @@ pub fn load_or_migrate_store(path: &Path) -> LoadedAccountsStore {
 #[cfg(test)]
 mod tests {
   use super::{
-    format_cue_role_uuid, migrate_from_value, parse_cue_role_uuid, GroupWorkflowMode, STORE_VERSION,
+    format_cue_role_uuid, migrate_from_value, parse_cue_role_uuid, sanitize_avatar_url,
+    GroupWorkflowMode, STORE_VERSION,
   };
   use serde_json::json;
+
+  #[test]
+  fn sanitize_avatar_url_keeps_data_and_https_only() {
+    assert_eq!(
+      sanitize_avatar_url(Some("data:image/png;base64,iVBORw0KGgo=".to_string())),
+      Some("data:image/png;base64,iVBORw0KGgo=".to_string())
+    );
+    assert_eq!(
+      sanitize_avatar_url(Some(" https://scontent.xx.fbcdn.net/avatar.jpg ".to_string())),
+      Some("https://scontent.xx.fbcdn.net/avatar.jpg".to_string())
+    );
+    for bad in [
+      "http://scontent.xx.fbcdn.net/avatar.jpg",
+      "javascript:alert(1)",
+      "blob:https://muse.ai/1234",
+      "file:///etc/passwd",
+      "data:text/html;base64,PHNjcmlwdD4=",
+      "",
+      "   ",
+    ] {
+      assert_eq!(sanitize_avatar_url(Some(bad.to_string())), None, "{bad}");
+    }
+    assert_eq!(sanitize_avatar_url(None), None);
+    let oversized = format!("data:image/png;base64,{}", "A".repeat(480_000));
+    assert_eq!(sanitize_avatar_url(Some(oversized)), None);
+  }
 
   #[test]
   fn migrate_proxy_url_accepts_camel_snake_and_malformed_types() {
@@ -3755,7 +3923,7 @@ mod tests {
       "settings": {}
     });
     let (def_store, _) = migrate_from_value(empty_val).expect("migrate defaults");
-    assert_eq!(def_store.settings.max_warm_desktop_views, 10);
+    assert_eq!(def_store.settings.max_warm_desktop_views, super::DEFAULT_WARM_DESKTOP_VIEWS);
     assert_eq!(def_store.settings.idle_reclaim_mins, 30);
 
     let low_val = json!({

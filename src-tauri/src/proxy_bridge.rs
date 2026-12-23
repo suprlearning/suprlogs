@@ -35,7 +35,7 @@ fn is_transient_accept_error(err: &std::io::Error) -> bool {
 const MAX_WEBVIEW_BRIDGE_ENTRIES: usize = 48;
 const MAX_MEDIA_BRIDGE_ENTRIES: usize = 32;
 
-static BRIDGE_MAP: OnceLock<Mutex<HashMap<(String, bool), BridgeEntry>>> = OnceLock::new();
+static BRIDGE_MAP: OnceLock<Mutex<HashMap<(String, bool, bool), BridgeEntry>>> = OnceLock::new();
 
 trait ProxyStream: AsyncRead + AsyncWrite + Unpin + Send {}
 
@@ -447,18 +447,34 @@ pub fn resolve_local_http_proxy(upstream: &url::Url) -> Result<url::Url, String>
   if !needs_local_bridge(upstream) {
     return Ok(upstream.clone());
   }
-  resolve_http_proxy_bridge(upstream, false)
+  resolve_http_proxy_bridge(upstream, false, false)
+}
+
+/// Mode direct (0.9.13): langsung ke proxy landing tanpa pre-proxy sistem.
+/// Bridge Suprlogs memang selalu connect direct ke landing (tidak membaca
+/// proxy sistem seperti upstream), jadi pemisahan listener ini menjaga cache
+/// mode direct tidak tercampur mode default dan probe mengukur jalur yang
+/// sama dengan yang dipakai akun.
+pub fn resolve_local_http_proxy_direct(upstream: &url::Url) -> Result<url::Url, String> {
+  if !needs_local_bridge(upstream) {
+    return Ok(upstream.clone());
+  }
+  resolve_http_proxy_bridge(upstream, false, true)
 }
 
 pub(crate) fn resolve_media_http_proxy(upstream: &url::Url) -> Result<url::Url, String> {
   if !matches!(upstream.scheme(), "http" | "https" | "socks5" | "socks5h") {
     return Err("媒体下载代理协议不受支持".to_string());
   }
-  resolve_http_proxy_bridge(upstream, true)
+  resolve_http_proxy_bridge(upstream, true, false)
 }
 
-fn resolve_http_proxy_bridge(upstream: &url::Url, public_only: bool) -> Result<url::Url, String> {
-  let key = (upstream.as_str().to_string(), public_only);
+fn resolve_http_proxy_bridge(
+  upstream: &url::Url,
+  public_only: bool,
+  skip_system_proxy: bool,
+) -> Result<url::Url, String> {
+  let key = (upstream.as_str().to_string(), public_only, skip_system_proxy);
   let now = crate::storage::now_ms();
   let map = BRIDGE_MAP.get_or_init(|| Mutex::new(HashMap::new()));
   let mut guard = map.lock().map_err(|_| "代理桥接缓存锁异常".to_string())?;
@@ -486,10 +502,10 @@ fn resolve_http_proxy_bridge(upstream: &url::Url, public_only: bool) -> Result<u
   } else {
     MAX_WEBVIEW_BRIDGE_ENTRIES
   };
-  while guard.keys().filter(|(_, p)| *p == public_only).count() >= max_entries {
+  while guard.keys().filter(|(_, p, _)| *p == public_only).count() >= max_entries {
     let Some(oldest_key) = guard
       .iter()
-      .filter(|((_, p), _)| *p == public_only)
+      .filter(|((_, p, _), _)| *p == public_only)
       .min_by_key(|(_, entry)| entry.last_used_ms.load(Ordering::Relaxed))
       .map(|(k, _)| k.clone())
     else {

@@ -842,6 +842,136 @@ body,
   flex-wrap: wrap;
 }
 
+/* Upstream 0.9.13: modal File Grup (media bersama grup) */
+.group-files-modal {
+  max-width: 620px;
+}
+
+.group-files-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.group-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.group-files-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-soft);
+}
+
+.group-files-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.group-files-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-files-sub {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-files-ops {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.group-files-empty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
+/* Upstream 0.9.8 broadcast + pagar kuota/ToS Suprlogs */
+.broadcast-warning {
+  border: 1px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  margin-bottom: 12px;
+}
+
+.broadcast-warning-inline {
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+.broadcast-warning-title {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.broadcast-confirm {
+  border: 1px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.08);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  margin-top: 10px;
+}
+
+.broadcast-ack-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.broadcast-ack-row input {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.broadcast-send-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.broadcast-channel-row {
+  margin-top: 8px;
+}
+
 .group-media-file {
   display: inline-flex;
   align-items: center;
@@ -1472,8 +1602,8 @@ body,
   position: absolute;
   inset: 56px 0 0 0;
   background: rgba(255, 255, 255, 0.84);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   padding: 16px 12px;
   display: flex;
   flex-direction: column;
@@ -1696,6 +1826,77 @@ body,
   border-radius: 999px;
   background: linear-gradient(90deg, #60a5fa, var(--primary));
   animation: maam-progress 1.1s ease-in-out infinite;
+}
+
+/* Suprlogs: inisial pengganti avatar yang gagal dimuat (semua titik
+   render avatar) + indikator loading bertahap saat buka/tambah akun. */
+.avatar-fallback-initial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  background: #e6f0ff;
+  color: #0064e0;
+  user-select: none;
+}
+
+.wx-chat-avatar .avatar-fallback-initial,
+.wx-contact-avatar .avatar-fallback-initial,
+.wx-gg-cell .avatar-fallback-initial,
+.wx-drawer-grid-avatar .avatar-fallback-initial {
+  background: transparent;
+  color: inherit;
+}
+
+.cue-stage-avatar-img.avatar-fallback-initial {
+  font-size: 22px;
+}
+
+.cue-direct-avatar.avatar-fallback-initial {
+  font-size: 14px;
+}
+
+.loading-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.loading-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  opacity: 0.55;
+}
+
+.loading-step::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.loading-step.active {
+  opacity: 1;
+  font-weight: 650;
+  color: var(--primary);
+}
+
+.loading-step.done {
+  opacity: 0.85;
+}
+
+.loading-step-sep {
+  opacity: 0.4;
+}
+
+.modal-loading-stage {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0 8px;
 }
 
 .mobile-shell .account-list {
@@ -2239,6 +2440,11 @@ body,
   background: rgba(245, 158, 11, 0.16);
   border-color: rgba(251, 191, 36, 0.4);
   color: #fcd34d;
+}
+
+.gemini-warning-box {
+  margin: 8px 0;
+  text-align: left;
 }
 
 .pool-sub-error {
@@ -12582,6 +12788,12 @@ body.wx-col-resizing * {
   filter: none !important;
 }
 
+:root[data-platform="windows"] .wx-desktop > .wx-top-toast {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-perf-mode="true"] .wx-desktop > .inline-modal,
 :root[data-perf-mode="true"] .wx-desktop .wx-rail,
 :root[data-perf-mode="true"] .wx-desktop .wx-middle-col,
 :root[data-perf-mode="true"] .wx-desktop .wx-stage,

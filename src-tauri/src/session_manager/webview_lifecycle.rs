@@ -449,7 +449,8 @@ impl SessionManager {
               && (a.provider_id.is_hark()
                 || a.provider_id.is_muse()
                 || a.provider_id.is_xiaodou()
-                || a.provider_id.is_dot())
+                || a.provider_id.is_dot()
+                || a.provider_id.is_gemini())
           })
           .map(|a| AccountKey {
             provider_id: a.provider_id.clone(),
@@ -640,7 +641,8 @@ impl SessionManager {
                 && (a.provider_id.is_hark()
                   || a.provider_id.is_muse()
                   || a.provider_id.is_xiaodou()
-                  || a.provider_id.is_dot())
+                  || a.provider_id.is_dot()
+                  || a.provider_id.is_gemini())
             })
             .map(|a| AccountKey {
               provider_id: a.provider_id.clone(),
@@ -712,6 +714,7 @@ impl SessionManager {
           key.provider_id.is_cue() && acc.auth_state != AuthState::Authenticated,
           (key.provider_id.is_xiaodou()
             || key.provider_id.is_dot()
+            || key.provider_id.is_gemini()
             || (cfg!(mobile) && (key.provider_id.is_hark() || key.provider_id.is_muse())))
             && acc.lightweight_chat
             && acc.auth_state != AuthState::Authenticated,
@@ -760,6 +763,8 @@ impl SessionManager {
         },
         AwaitWarmLoading {
           view_instance_id: u64,
+          load_gen: Arc<AtomicU64>,
+          entry_url: Url,
         },
         CreateCold {
           account: AccountRecord,
@@ -856,7 +861,9 @@ impl SessionManager {
               tauri::async_runtime::spawn(async move {
                 let _ = mgr_bg.refresh_cue_account_status(&app_bg, &uuid_bg).await;
               });
-            } else if (key.provider_id.is_xiaodou() || key.provider_id.is_dot())
+            } else if (key.provider_id.is_xiaodou()
+              || key.provider_id.is_dot()
+              || key.provider_id.is_gemini())
               && acc.auth_state == AuthState::Authenticated
             {
               let mgr_bg = Arc::clone(self);
@@ -899,7 +906,7 @@ impl SessionManager {
           )) = warm_state
           {
             #[cfg(not(target_os = "macos"))]
-            let _ = (staged_painted, &load_gen, &last_url);
+            let _ = (staged_painted, &last_url);
             #[cfg(target_os = "macos")]
             let needs_stage_paint = paint_ready && !staged_painted;
             #[cfg(not(target_os = "macos"))]
@@ -967,8 +974,17 @@ impl SessionManager {
                 }
               }
             } else {
+              let fallback_url = Url::parse(&spec.info.entry_url)
+                .unwrap_or_else(|_| Url::parse("about:blank").expect("valid blank url"));
+              let entry_url = last_url.unwrap_or(fallback_url);
               if let Some(entry) = locked.warm_pool.get_mut(&key) {
-                entry.last_used_ms = now_ms();
+                let now = now_ms();
+                entry.last_used_ms = now;
+                if entry.proxy_timeout_deadline_ms > 0 {
+                  entry.proxy_timeout_deadline_ms = entry
+                    .proxy_timeout_deadline_ms
+                    .max(now.saturating_add(Self::INITIAL_PROXY_LOAD_TIMEOUT_MS));
+                }
               }
               locked.active_slot = Some(ActiveSessionSlot {
                 account_key: key.clone(),
@@ -980,6 +996,8 @@ impl SessionManager {
               Self::apply_desktop_layout_locked(app, &locked);
               DesktopSwitchPlan::AwaitWarmLoading {
                 view_instance_id: vid,
+                load_gen,
+                entry_url,
               }
             }
           } else {
@@ -1036,8 +1054,12 @@ impl SessionManager {
           });
           Ok(loading_snap)
         }
-        DesktopSwitchPlan::AwaitWarmLoading { view_instance_id } => {
-          let _ = view_instance_id;
+        DesktopSwitchPlan::AwaitWarmLoading {
+          view_instance_id,
+          load_gen,
+          entry_url,
+        } => {
+          self.spawn_fg_early_paint_probe(app.clone(), key, view_instance_id, entry_url, load_gen);
           Ok(self.get_snapshot().await)
         }
         DesktopSwitchPlan::CreateCold {
@@ -1990,6 +2012,87 @@ impl SessionManager {
   }
 
   #[cfg(desktop)]
+  const INITIAL_PROXY_LOAD_TIMEOUT_MS: u64 = 30_000;
+
+  fn spawn_fg_early_paint_probe(
+    self: &Arc<Self>,
+    app: AppHandle,
+    key: AccountKey,
+    view_instance_id: u64,
+    entry_url: Url,
+    load_gen: Arc<AtomicU64>,
+  ) {
+    let mgr = Arc::clone(self);
+    tauri::async_runtime::spawn(async move {
+      for wait_ms in [2500_u64, 2000_u64, 2500_u64, 3000_u64, 4000_u64, 5000_u64] {
+        tokio::time::sleep(std::time::Duration::from_millis(wait_ms)).await;
+        let probe_target = {
+          let locked = mgr.inner.lock().await;
+          let is_fg_waiting = locked.active_slot.as_ref().is_some_and(|s| {
+            s.account_key == key && s.view_instance_id == view_instance_id && !s.committed
+          });
+          if !is_fg_waiting {
+            None
+          } else {
+            locked.warm_pool.get(&key).and_then(|entry| {
+              if entry.view_instance_id != view_instance_id
+                || !entry.alive_flag.load(Ordering::SeqCst)
+                || entry.navigation_reached
+                || entry.paint_ready
+              {
+                None
+              } else {
+                Some((entry.webview_label.clone(), Arc::clone(&entry.alive_flag)))
+              }
+            })
+          }
+        };
+        let Some((wv_label, alive_flag)) = probe_target else {
+          return;
+        };
+        if !alive_flag.load(Ordering::SeqCst) {
+          return;
+        }
+        let Some(wv) = app.get_webview(&wv_label) else {
+          return;
+        };
+        if Self::eval_paint_ready(&wv).await {
+          if !alive_flag.load(Ordering::SeqCst) {
+            return;
+          }
+          let already_reached = {
+            let locked = mgr.inner.lock().await;
+            locked.warm_pool.get(&key).is_none_or(|entry| {
+              entry.view_instance_id != view_instance_id
+                || entry.navigation_reached
+                || entry.paint_ready
+            })
+          };
+          if already_reached {
+            return;
+          }
+          let target_url = wv
+            .url()
+            .ok()
+            .filter(|u| u.scheme() == "https")
+            .unwrap_or_else(|| entry_url.clone());
+          let expected_gen = load_gen.fetch_add(1, Ordering::SeqCst) + 1;
+          mgr
+            .wait_paint_and_finalize_desktop(
+              &app,
+              key,
+              view_instance_id,
+              target_url,
+              expected_gen,
+              false,
+            )
+            .await;
+          return;
+        }
+      }
+    });
+  }
+
   pub(super) async fn navigate_desktop_account(
     self: &Arc<Self>,
     app: &AppHandle,
@@ -2024,6 +2127,10 @@ impl SessionManager {
     let uses_proxy = proxy_url.is_some();
 
     platform::verify_desktop_profile_binding(webview, uuid, &profile_dir).await?;
+    #[cfg(windows)]
+    self
+      .flush_deferred_windows_cookies_to_webview(key, &profile_dir, webview)
+      .await;
     #[cfg(windows)]
     platform::configure_windows_timezone(webview, timezone.as_deref()).await?;
     #[cfg(not(windows))]
@@ -2104,21 +2211,98 @@ impl SessionManager {
         return Ok(());
       }
     }
-    webview.navigate(entry_url).map_err(|err| format!("导航到服务入口失败: {err}"))?;
+    webview
+      .navigate(entry_url.clone())
+      .map_err(|err| format!("导航到服务入口失败: {err}"))?;
+
+    self.spawn_fg_early_paint_probe(
+      app.clone(),
+      key.clone(),
+      view_instance_id,
+      entry_url.clone(),
+      Arc::clone(load_gen),
+    );
 
     if uses_proxy {
+      let deadline_ms = now_ms().saturating_add(Self::INITIAL_PROXY_LOAD_TIMEOUT_MS);
+      {
+        let mut locked = self.inner.lock().await;
+        if let Some(entry) = locked.warm_pool.get_mut(key) {
+          if entry.view_instance_id == view_instance_id {
+            entry.proxy_timeout_deadline_ms = entry.proxy_timeout_deadline_ms.max(deadline_ms);
+          }
+        }
+      }
       let mgr = Arc::clone(self);
       let app = app.clone();
       let key = key.clone();
+      let entry_url_timeout = entry_url;
+      let load_gen_timeout = Arc::clone(load_gen);
       tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-        mgr.fail_initial_proxy_load(
-          &app,
-          key,
-          view_instance_id,
-          "页面加载超时，请检查该账号的代理地址和连接",
-        )
-        .await;
+        loop {
+          let state = {
+            let locked = mgr.inner.lock().await;
+            let Some(entry) = locked.warm_pool.get(&key) else {
+              return;
+            };
+            if entry.view_instance_id != view_instance_id
+              || !entry.alive_flag.load(Ordering::SeqCst)
+              || entry.paint_ready
+              || entry.navigation_reached
+            {
+              return;
+            }
+            (
+              entry.proxy_timeout_deadline_ms,
+              entry.webview_label.clone(),
+              Arc::clone(&entry.alive_flag),
+            )
+          };
+          let (deadline, wv_label, alive_flag) = state;
+          let now = now_ms();
+          if deadline > now {
+            let sleep_ms = (deadline - now)
+              .min(Self::INITIAL_PROXY_LOAD_TIMEOUT_MS)
+              .max(50);
+            tokio::time::sleep(std::time::Duration::from_millis(sleep_ms)).await;
+            continue;
+          }
+          if alive_flag.load(Ordering::SeqCst) {
+            if let Some(wv) = app.get_webview(&wv_label) {
+              if Self::eval_paint_ready(&wv).await {
+                if !alive_flag.load(Ordering::SeqCst) {
+                  return;
+                }
+                let target_url = wv
+                  .url()
+                  .ok()
+                  .filter(|u| u.scheme() == "https")
+                  .unwrap_or_else(|| entry_url_timeout.clone());
+                let expected_gen = load_gen_timeout.fetch_add(1, Ordering::SeqCst) + 1;
+                mgr
+                  .wait_paint_and_finalize_desktop(
+                    &app,
+                    key,
+                    view_instance_id,
+                    target_url,
+                    expected_gen,
+                    false,
+                  )
+                  .await;
+                return;
+              }
+            }
+          }
+          mgr
+            .fail_initial_proxy_load(
+              &app,
+              key,
+              view_instance_id,
+              "页面加载超时，请检查该账号的代理地址和连接",
+            )
+            .await;
+          return;
+        }
       });
     }
     Ok(())
@@ -2211,6 +2395,7 @@ impl SessionManager {
           watcher_running: false,
           probe_notify: Arc::new(tokio::sync::Notify::new()),
           last_used_ms: now_ms(),
+          proxy_timeout_deadline_ms: 0,
           alive_flag: Arc::clone(&alive_flag),
         },
       );
@@ -2316,20 +2501,25 @@ impl SessionManager {
       let Some(spec) = resolve_provider(&key.provider_id) else {
         return;
       };
-      if classify_top_level_url(&spec, &loaded_url, false) != NavigationDecision::AllowHttps {
+      if !matches!(
+        classify_top_level_url(&spec, &loaded_url, false),
+        NavigationDecision::AllowHttps | NavigationDecision::ExternalGoogleOAuth
+      ) {
         return;
       }
       locked.warm_pool.get_mut(&key).and_then(|e| {
-        if e.view_instance_id == view_instance_id
-          && e.load_gen.load(Ordering::SeqCst) == expected_load_gen
-        {
+        if e.view_instance_id == view_instance_id {
           e.navigation_reached = true;
-          Some((
-            e.webview_label.clone(),
-            e.paint_ready,
-            Arc::clone(&e.alive_flag),
-            Arc::clone(&e.load_gen),
-          ))
+          if e.load_gen.load(Ordering::SeqCst) == expected_load_gen {
+            Some((
+              e.webview_label.clone(),
+              e.paint_ready,
+              Arc::clone(&e.alive_flag),
+              Arc::clone(&e.load_gen),
+            ))
+          } else {
+            None
+          }
         } else {
           None
         }
@@ -2650,7 +2840,8 @@ impl SessionManager {
           captured_identity_hint: None,
           watcher_running: false,
           probe_notify: Arc::new(tokio::sync::Notify::new()),
-          last_used_ms: 0,
+          last_used_ms: now_ms(),
+          proxy_timeout_deadline_ms: 0,
           alive_flag: Arc::clone(&alive_flag),
         },
       );
@@ -2698,7 +2889,7 @@ impl SessionManager {
       let Some(uuid) = normalize_uuid(raw_uuid) else {
         return Ok(());
       };
-      if provider_id.is_external() || provider_id.is_cue() || provider_id.is_xiaodou() || provider_id.is_dot() {
+      if provider_id.is_external() || provider_id.is_cue() || provider_id.is_xiaodou() || provider_id.is_dot() || provider_id.is_gemini() {
         return Ok(());
       }
       if !resolve_provider(&provider_id).is_some_and(|s| s.info.enabled) {
@@ -2748,6 +2939,14 @@ impl SessionManager {
     }
   }
 
+  // Suprlogs (laporan member: loading lama): prewarm proaktif, bukan hanya
+  // hover desktop. Kandidat diprioritaskan: akun terakhir dipakai
+  // (last_committed, lalu terakhir per provider), akun berikutnya setelah
+  // akun aktif di provider yang sama, baru urutan lama (terautentikasi di
+  // provider terpilih, dst). Slot warm yang kosong diisi sampai batas
+  // max_warm yang berlaku (default Windows tetap 4, tidak dinaikkan) dan
+  // MAX_CONCURRENT_PREWARMS, dengan jeda antar-start supaya tidak meledak
+  // bersamaan di PC lemah. Tidak pernah mengevict entri warm yang ada.
   #[cfg(desktop)]
   pub fn prewarm_next_cold_account(
     self: &Arc<Self>,
@@ -2756,86 +2955,137 @@ impl SessionManager {
     let mgr = Arc::clone(self);
     let app_handle = app.clone();
     Box::pin(async move {
-      let next_cold = {
-        let locked = mgr.inner.lock().await;
-        let in_flight = locked.warm_pool.values().filter(|e| !e.paint_ready).count();
-        let max_warm = Self::effective_max_warm_views(&locked.store.settings);
-        if locked.active_group_id.is_some()
-          || locked.warm_pool.len() >= max_warm
-          || in_flight >= MAX_CONCURRENT_PREWARMS
-        {
-          None
-        } else {
-          let isolate_same_proxy = locked.store.settings.isolate_same_proxy_keep_alive;
-          let occupied_proxy_groups: HashSet<(ProviderId, String)> = if isolate_same_proxy {
-            let mut set: HashSet<(ProviderId, String)> = locked
-              .warm_pool
-              .keys()
-              .map(|k| Self::proxy_group_for_key(&locked, k))
-              .collect();
-            if let Some(slot) = &locked.active_slot {
-              set.insert(Self::proxy_group_for_key(&locked, &slot.account_key));
-            }
-            set
+      // Batas iterasi: slot pool + toleransi kandidat gagal/race.
+      for _ in 0..32 {
+        let next_cold = {
+          let locked = mgr.inner.lock().await;
+          let in_flight = locked.warm_pool.values().filter(|e| !e.paint_ready).count();
+          let max_warm = Self::effective_max_warm_views(&locked.store.settings);
+          if locked.active_group_id.is_some()
+            || locked.warm_pool.len() >= max_warm
+            || in_flight >= MAX_CONCURRENT_PREWARMS
+          {
+            None
           } else {
-            HashSet::new()
-          };
-          let is_eligible_cold = |a: &&AccountRecord| {
-            if a.provider_id.is_cue() || a.provider_id.is_xiaodou() || a.provider_id.is_dot() || a.lightweight_chat {
-              return false;
-            }
-            if !resolve_provider(&a.provider_id).is_some_and(|s| s.info.enabled) {
-              return false;
-            }
-            let k = AccountKey {
-              provider_id: a.provider_id.clone(),
-              uuid: a.uuid.clone(),
+            let isolate_same_proxy = locked.store.settings.isolate_same_proxy_keep_alive;
+            let occupied_proxy_groups: HashSet<(ProviderId, String)> = if isolate_same_proxy {
+              let mut set: HashSet<(ProviderId, String)> = locked
+                .warm_pool
+                .keys()
+                .map(|k| Self::proxy_group_for_key(&locked, k))
+                .collect();
+              if let Some(slot) = &locked.active_slot {
+                set.insert(Self::proxy_group_for_key(&locked, &slot.account_key));
+              }
+              set
+            } else {
+              HashSet::new()
             };
-            !locked.warm_pool.contains_key(&k)
-              && !locked.store.pending_cleanup.contains(&k)
-              && !locked.prewarm_failed.contains(&k)
-              && (!isolate_same_proxy
-                || !occupied_proxy_groups.contains(&Self::normalized_proxy_group(&locked.store, a)))
-          };
-          locked
-            .store
-            .accounts
-            .iter()
-            .filter(is_eligible_cold)
-            .find(|a| a.auth_state == AuthState::Authenticated && a.provider_id == locked.selected_provider_id)
-            .or_else(|| {
+            let is_eligible_cold = |a: &AccountRecord| {
+              if a.provider_id.is_cue() || a.provider_id.is_xiaodou() || a.provider_id.is_dot() || a.provider_id.is_gemini() || a.lightweight_chat {
+                return false;
+              }
+              if !resolve_provider(&a.provider_id).is_some_and(|s| s.info.enabled) {
+                return false;
+              }
+              let k = AccountKey {
+                provider_id: a.provider_id.clone(),
+                uuid: a.uuid.clone(),
+              };
+              !locked.warm_pool.contains_key(&k)
+                && !locked.store.pending_cleanup.contains(&k)
+                && !locked.prewarm_failed.contains(&k)
+                && (!isolate_same_proxy
+                  || !occupied_proxy_groups.contains(&Self::normalized_proxy_group(&locked.store, a)))
+            };
+            // Prioritas Suprlogs: terakhir dipakai, lalu berikutnya.
+            let active_key = locked.active_slot.as_ref().map(|s| s.account_key.clone());
+            let mut priority_keys: Vec<AccountKey> = Vec::new();
+            let mut push_priority = |k: &AccountKey| {
+              if Some(k) != active_key.as_ref() && !priority_keys.contains(k) {
+                priority_keys.push(k.clone());
+              }
+            };
+            if let Some(k) = &locked.store.last_committed {
+              push_priority(k);
+            }
+            let mut last_per_provider: Vec<&AccountKey> =
+              locked.last_active_per_provider.values().collect();
+            last_per_provider.sort_by(|a, b| {
+              let rank = |k: &AccountKey| {
+                if k.provider_id == locked.selected_provider_id { 0 } else { 1 }
+              };
+              rank(a).cmp(&rank(b)).then_with(|| a.provider_id.as_str().cmp(b.provider_id.as_str()))
+            });
+            for k in last_per_provider {
+              push_priority(k);
+            }
+            if let Some(active) = &active_key {
+              let same_provider: Vec<&AccountRecord> = locked
+                .store
+                .accounts
+                .iter()
+                .filter(|a| a.provider_id == active.provider_id)
+                .collect();
+              if let Some(pos) = same_provider.iter().position(|a| a.uuid == active.uuid) {
+                for offset in 1..same_provider.len() {
+                  let next = same_provider[(pos + offset) % same_provider.len()];
+                  push_priority(&AccountKey {
+                    provider_id: next.provider_id.clone(),
+                    uuid: next.uuid.clone(),
+                  });
+                }
+              }
+            }
+            let priority_pick = priority_keys.iter().find_map(|k| {
               locked
                 .store
                 .accounts
                 .iter()
-                .filter(is_eligible_cold)
-                .find(|a| a.auth_state == AuthState::Authenticated)
-            })
-            .or_else(|| {
-              locked
-                .store
-                .accounts
-                .iter()
-                .filter(is_eligible_cold)
-                .find(|a| a.provider_id == locked.selected_provider_id)
-            })
-            .or_else(|| locked.store.accounts.iter().find(is_eligible_cold))
-            .cloned()
-        }
-      };
+                .find(|a| a.provider_id == k.provider_id && a.uuid == k.uuid && is_eligible_cold(a))
+            });
+            priority_pick
+              .or_else(|| {
+                locked
+                  .store
+                  .accounts
+                  .iter()
+                  .find(|a| is_eligible_cold(a) && a.auth_state == AuthState::Authenticated && a.provider_id == locked.selected_provider_id)
+              })
+              .or_else(|| {
+                locked
+                  .store
+                  .accounts
+                  .iter()
+                  .find(|a| is_eligible_cold(a) && a.auth_state == AuthState::Authenticated)
+              })
+              .or_else(|| {
+                locked
+                  .store
+                  .accounts
+                  .iter()
+                  .find(|a| is_eligible_cold(a) && a.provider_id == locked.selected_provider_id)
+              })
+              .or_else(|| locked.store.accounts.iter().find(|a| is_eligible_cold(a)))
+              .cloned()
+          }
+        };
 
-      if let Some(account) = next_cold {
+        let Some(account) = next_cold else {
+          break;
+        };
         let failed_key = AccountKey {
           provider_id: account.provider_id.clone(),
           uuid: account.uuid.clone(),
         };
         if mgr.prewarm_desktop_account(&app_handle, account).await.is_err() {
-          {
-            let mut locked = mgr.inner.lock().await;
-            locked.prewarm_failed.insert(failed_key);
-          }
+          let mut locked = mgr.inner.lock().await;
+          locked.prewarm_failed.insert(failed_key);
+          drop(locked);
           tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-          mgr.prewarm_next_cold_account(&app_handle).await;
+        } else {
+          // Jeda antar-start: isi slot berikutnya tanpa burst bersamaan.
+          tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         }
       }
     })
@@ -4104,7 +4354,13 @@ impl SessionManager {
                 .await;
             });
           }
-          next_delay_ms = Some(if tick_count < 6 { 950 } else { 6500 });
+          next_delay_ms = Some(if tick_count < 6 {
+            950
+          } else if consecutive_auth_ticks >= 6 {
+            12_000
+          } else {
+            6500
+          });
         } else if probe.logged_out {
           consecutive_auth_ticks = 0;
           meta_center_probed = false;
@@ -4145,7 +4401,7 @@ impl SessionManager {
             has_confirmed_auth = false;
             next_delay_ms = Some(if tick_count < 6 { 950 } else { 6500 });
           } else {
-            next_delay_ms = Some(300);
+            next_delay_ms = Some(1500);
           }
         } else if !probe.page_error.is_empty() {
           consecutive_auth_ticks = 0;
@@ -4274,7 +4530,8 @@ impl SessionManager {
         || key.provider_id.is_hark()
         || key.provider_id.is_muse()
         || key.provider_id.is_xiaodou()
-        || key.provider_id.is_dot())
+        || key.provider_id.is_dot()
+        || key.provider_id.is_gemini())
     {
       return true;
     }
@@ -4400,6 +4657,9 @@ impl SessionManager {
     }
 
     if store_changed {
+      if target.auth_state != AuthState::LoggedOut {
+        target.auth_updated_at_ms = now_ms();
+      }
       target.auth_state = AuthState::LoggedOut;
       if revert_placeholder {
         target.alias = "待登录账号".to_string();
@@ -4425,6 +4685,7 @@ impl SessionManager {
     view_instance_id: u64,
   ) {
     self.invalidate_windows_protocol_cookie_cache(&base_account_key(&key));
+    self.invalidate_sync_cookie_cache(&base_account_key(&key));
     if key.provider_id.is_cue() {
       self.stop_cue_realtime_listener(&key.uuid);
     }
@@ -4433,6 +4694,8 @@ impl SessionManager {
     }
     let snap_opt = {
       let mut locked = self.inner.lock().await;
+      let pdir = locked.app_data_dir.join("profiles").join(&key.uuid);
+      Self::clear_deferred_windows_cookies(&pdir);
       Self::apply_logged_out_state_locked(&mut locked, &key, view_instance_id)
     };
 
@@ -4715,6 +4978,123 @@ impl SessionManager {
     )
   }
 
+  // Suprlogs (laporan member: avatar hilang di side chat): avatar hasil
+  // canvas hanya tersimpan bila data:image; canvas taint untuk domain lain
+  // (mis. fbcdn) membuat avatar tak pernah tersimpan, dan URL https mentah
+  // dibuang gerbang data:image di apply_detected_metadata_locked. UI juga
+  // tidak boleh memuat URL https langsung (CSP img-src 'self' data: blob:
+  // sengaja TIDAK dibuka). Jadi backend mengunduh avatar https menjadi
+  // data URL lewat fetch media yang sudah berpagar SSRF
+  // (fetch_media_response_with_timeout: host publik saja, redirect
+  // https->https saja), TANPA cookie, lewat proxy akun, cap 340 KB, dan
+  // mime ditentukan magic bytes saja (SVG ditolak). Unduhan berjalan async
+  // supaya metadata login/kuota tidak tertahan; avatar lama dipertahankan
+  // bila unduhan gagal dan UI menampilkan inisial nama sebagai fallback.
+  // Kandidat juga diambil dari avatar https lama yang terlanjur tersimpan
+  // (impor/sinkronisasi) bila probe tidak membawa avatar baru.
+  async fn maybe_spawn_avatar_fetch(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    key: &AccountKey,
+    avatar_opt: Option<String>,
+  ) -> Option<String> {
+    let candidate = match avatar_opt {
+      Some(av) if av.starts_with("data:image/") => return Some(av),
+      Some(av) => Some(av),
+      None => {
+        let locked = self.inner.lock().await;
+        locked
+          .store
+          .accounts
+          .iter()
+          .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
+          .and_then(|a| a.avatar_url.clone())
+          .filter(|av| av.starts_with("https://"))
+      }
+    };
+    let url = candidate?.trim().to_string();
+    if !crate::protocol_client::is_safe_public_url(&url, true) {
+      return None;
+    }
+    let proxy_url = {
+      let mut locked = self.inner.lock().await;
+      if let Some((prev_url, attempted_ms, succeeded)) = locked.avatar_fetch_attempts.get(key) {
+        if prev_url == &url && (*succeeded || now_ms().saturating_sub(*attempted_ms) < 600_000) {
+          return None;
+        }
+      }
+      let acc = locked
+        .store
+        .accounts
+        .iter()
+        .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)?;
+      let proxy_url = Self::resolve_account_effective_proxy(&locked.store, acc)
+        .ok()
+        .flatten();
+      locked
+        .avatar_fetch_attempts
+        .insert(key.clone(), (url.clone(), now_ms(), false));
+      proxy_url
+    };
+    let mgr = Arc::clone(self);
+    let app_handle = app.clone();
+    let key_owned = key.clone();
+    tauri::async_runtime::spawn(async move {
+      let data_url = async {
+        let mut resp = crate::protocol_client::fetch_media_response_with_timeout(
+          proxy_url.as_ref(),
+          &key_owned.provider_id,
+          "",
+          &url,
+          8,
+        )
+        .await?;
+        let bytes = crate::protocol_client::read_media_bytes(&mut resp, 340_000).await?;
+        crate::protocol_dot::encode_avatar_data_url(None, &bytes)
+      }
+      .await;
+      let snap_opt = {
+        let mut locked = mgr.inner.lock().await;
+        if let Some(attempt) = locked.avatar_fetch_attempts.get_mut(&key_owned) {
+          if attempt.0 == url {
+            attempt.2 = data_url.is_some();
+          }
+        }
+        let Some(data_url) = data_url else {
+          return;
+        };
+        let Some(target) = locked
+          .store
+          .accounts
+          .iter_mut()
+          .find(|a| a.provider_id == key_owned.provider_id && a.uuid == key_owned.uuid)
+        else {
+          return;
+        };
+        if target.avatar_url.as_ref() == Some(&data_url) {
+          return;
+        }
+        let prev = target.avatar_url.replace(data_url);
+        if locked.persist_metadata().is_err() {
+          if let Some(target) = locked
+            .store
+            .accounts
+            .iter_mut()
+            .find(|a| a.provider_id == key_owned.provider_id && a.uuid == key_owned.uuid)
+          {
+            target.avatar_url = prev;
+          }
+          return;
+        }
+        Some(Self::snapshot_from_locked(&locked))
+      };
+      if let Some(snap) = snap_opt {
+        mgr.emit_snapshot(&app_handle, &snap);
+      }
+    });
+    None
+  }
+
   #[allow(clippy::too_many_arguments)]
   pub(super) async fn apply_detected_metadata(
     self: &Arc<Self>,
@@ -4728,6 +5108,7 @@ impl SessionManager {
     quota_pct_opt: Option<u8>,
     quota_detail_opt: Option<QuotaDetail>,
   ) -> (bool, bool) {
+    let avatar_opt = self.maybe_spawn_avatar_fetch(app, &key, avatar_opt).await;
     let (snap_opt, became_authenticated, needs_cookie_check, fg_title, should_push_auth) = {
       let mut locked = self.inner.lock().await;
       Self::apply_detected_metadata_locked(
@@ -4745,6 +5126,12 @@ impl SessionManager {
 
     if became_authenticated {
       self.invalidate_windows_protocol_cookie_cache(&base_account_key(&key));
+      self.invalidate_sync_cookie_cache(&base_account_key(&key));
+      let pdir = {
+        let locked = self.inner.lock().await;
+        locked.app_data_dir.join("profiles").join(&key.uuid)
+      };
+      Self::clear_deferred_windows_cookies(&pdir);
     }
     if let Some(title) = fg_title {
       #[cfg(desktop)]
@@ -4840,6 +5227,11 @@ impl SessionManager {
               crate::protocol_xiaodou::fetch_account_status(proxy_url.as_ref(), &cookie_header).await
             {
               let resolved_id = st.name.or(st.mobile);
+              // Avatar https Xiaodou diunduh jadi data URL (lihat
+              // maybe_spawn_avatar_fetch), jangan diteruskan mentah.
+              let avatar_opt = mgr_xd
+                .maybe_spawn_avatar_fetch(&app_xd, &key_xd, st.avatar_url)
+                .await;
               let snap_opt = {
                 let mut locked = mgr_xd.inner.lock().await;
                 Self::apply_detected_metadata_locked(
@@ -4848,7 +5240,7 @@ impl SessionManager {
                   0,
                   resolved_id,
                   None,
-                  st.avatar_url,
+                  avatar_opt,
                   st.quota_text,
                   st.quota_percent,
                   st.quota_detail,

@@ -372,6 +372,8 @@ pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__
         };
         window.__maamScanAutoApprove = () => {
           if (window.__maamAutoApprove !== true) return false;
+          const host = (location.hostname || '').toLowerCase();
+          if (host === 'muse.ai' || host.endsWith('.muse.ai') || host === 'museai.com' || host.endsWith('.museai.com')) return false;
           const target = findApprovalTarget();
           if (!target) return false;
           const now = Date.now();

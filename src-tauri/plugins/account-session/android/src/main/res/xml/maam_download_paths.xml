@@ -3,4 +3,6 @@
     <files-path name="app_downloads" path="Download/" />
     <external-files-path name="external_app_downloads" path="Download/" />
     <external-path name="public_downloads" path="Download/" />
+    <external-path name="public_pictures_suprlogs" path="Pictures/Suprlogs/" />
+    <external-path name="public_movies_suprlogs" path="Movies/Suprlogs/" />
 </paths>

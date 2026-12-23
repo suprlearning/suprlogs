@@ -18,8 +18,8 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 
 internal object RecentAccountPages : ComponentCallbacks2 {
-    private const val MAX_ACCOUNT_PAGES = 2
-    private const val IDLE_TIMEOUT_MS = 120_000L
+    private const val MAX_ACCOUNT_PAGES = 1
+    private const val IDLE_TIMEOUT_MS = 45_000L
     private data class Entry(val view: WebView, val expiresAt: Long)
 
     private val pages = linkedMapOf<Pair<String, String>, Entry>()
@@ -66,20 +66,18 @@ internal object RecentAccountPages : ComponentCallbacks2 {
         trim(MAX_ACCOUNT_PAGES - 1)
         if (view == null) return null
         if (spec.isColdStart || !isReusable(view, spec)) {
-            view.destroy()
+            runCatching { view.destroy() }
             return null
         }
         return view
     }
 
     fun park(view: WebView, spec: AndroidAccountSessionSpec) {
-        if (!canRetain(view.context)) {
-            trim(0)
-            view.destroy()
-            return
-        }
-        if (!isReusable(view, spec)) {
-            view.destroy()
+        val wrapper = view.context as? MutableContextWrapper
+        if (wrapper == null || !canRetain(view.context) || !isReusable(view, spec)) {
+            runCatching { (view.parent as? android.view.ViewGroup)?.removeView(view) }
+            runCatching { view.stopLoading() }
+            runCatching { view.destroy() }
             return
         }
         view.webViewClient = parkedClient
@@ -87,8 +85,7 @@ internal object RecentAccountPages : ComponentCallbacks2 {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, true)
         }
-        val context = view.context as MutableContextWrapper
-        context.baseContext = context.applicationContext
+        wrapper.baseContext = wrapper.applicationContext
         val key = spec.providerId to spec.uuid
         pages.remove(key)?.view?.destroy()
         pages[key] = Entry(view, SystemClock.elapsedRealtime() + IDLE_TIMEOUT_MS)

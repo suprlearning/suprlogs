@@ -1,5 +1,110 @@
 use super::*;
 
+// --- Terjemahan bawaan (adopsi upstream 0.9.0, mesin "free" ditolak) ---
+// Upstream punya tiga mesin: "free" (POST ke translate.googleapis.com),
+// akun protokol, dan otak lokal/API. Suprlogs hanya mengambil dua jalur
+// terakhir: teks hanya dikirim ke akun AI / API / CLI milik pengguna
+// sendiri yang ia pilih, tidak pernah ke server upstream atau layanan
+// terjemahan pihak ketiga.
+
+enum TranslateCandidate {
+  ProtocolAccount {
+    key: AccountKey,
+    alias: String,
+    provider_label: &'static str,
+    proxy: Option<Url>,
+    timezone: Option<String>,
+  },
+  ExternalAgent(ExternalAgentRecord),
+}
+
+fn supports_protocol_translation(pid: &ProviderId) -> bool {
+  pid.is_muse() || pid.is_hark() || pid.is_cue() || pid.is_xiaodou() || pid.is_dot() || pid.is_gemini()
+}
+
+fn provider_short_label(pid: &ProviderId) -> &'static str {
+  if pid.is_muse() {
+    "Muse"
+  } else if pid.is_hark() {
+    "Hark"
+  } else if pid.is_cue() {
+    "Cue"
+  } else if pid.is_xiaodou() {
+    "Xiaodou"
+  } else if pid.is_dot() {
+    "Dot"
+  } else if pid.is_gemini() {
+    "Gemini"
+  } else {
+    "Agent"
+  }
+}
+
+fn translate_thread_urls_map(
+) -> &'static std::sync::Mutex<std::collections::HashMap<String, String>> {
+  static TRANSLATE_THREAD_URLS: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<String, String>>,
+  > = std::sync::OnceLock::new();
+  TRANSLATE_THREAD_URLS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn translate_thread_cache_key(provider_id: &ProviderId, uuid: &str) -> String {
+  format!(
+    "{}:{}",
+    provider_id.as_str().to_ascii_lowercase(),
+    uuid.trim().to_ascii_lowercase()
+  )
+}
+
+fn pick_smart_target_lang<'a>(text: &str, primary: &'a str, secondary: &'a str) -> &'a str {
+  let mut han = 0usize;
+  let mut kana = 0usize;
+  let mut hangul = 0usize;
+  let mut latin = 0usize;
+  let mut letters = 0usize;
+  for ch in text.chars() {
+    let code = ch as u32;
+    if (0x3040..=0x30FF).contains(&code) || (0x31F0..=0x31FF).contains(&code) {
+      kana += 1;
+      letters += 1;
+    } else if (0xAC00..=0xD7AF).contains(&code) || (0x1100..=0x11FF).contains(&code) {
+      hangul += 1;
+      letters += 1;
+    } else if (0x4E00..=0x9FFF).contains(&code) || (0x3400..=0x4DBF).contains(&code) {
+      han += 1;
+      letters += 1;
+    } else if ch.is_ascii_alphabetic() {
+      latin += 1;
+      letters += 1;
+    }
+  }
+  // Bahasa Indonesia tidak bisa dibedakan dari Inggris hanya dari aksara
+  // Latin, jadi target "id" selalu dipakai apa adanya.
+  let already_primary = if letters == 0 {
+    false
+  } else {
+    match primary {
+      "zh-CN" | "zh" | "zh-TW" => kana == 0 && han >= 2 && han * 100 >= letters * 40,
+      "en" | "en-US" => latin >= 3 && latin * 100 >= letters * 60,
+      "ja" => kana >= 2,
+      "ko" => hangul >= 2,
+      _ => false,
+    }
+  };
+  if !already_primary {
+    return primary;
+  }
+  if !secondary.is_empty() && secondary != primary {
+    return secondary;
+  }
+  if matches!(primary, "zh-CN" | "zh" | "zh-TW") {
+    "en"
+  } else {
+    "id"
+  }
+}
+
+
 impl SessionManager {
   pub async fn upsert_note(
     &self,
@@ -2392,6 +2497,9 @@ impl SessionManager {
       self.cancel_pending_dot_oauth_for_uuid(&uuid);
       self.cancel_dot_watchers_for_account(&uuid);
     }
+    if provider_id.is_gemini() {
+      self.cancel_pending_gemini_browser_login_for_uuid(&uuid);
+    }
     self.invalidate_windows_protocol_cookie_cache(&key);
 
     let (was_active, closed_desktop_view, dot_profile_dir) = {
@@ -2434,6 +2542,9 @@ impl SessionManager {
         locked.dot_browser_waiting_uuid = None;
         locked.dot_oauth_authorize_url = None;
       }
+      if locked.gemini_browser_waiting_uuid.as_deref() == Some(uuid.as_str()) {
+        locked.gemini_browser_waiting_uuid = None;
+      }
       if !locked.store.pending_cleanup.contains(&key) {
         locked.store.pending_cleanup.push(key.clone());
       }
@@ -2462,6 +2573,9 @@ impl SessionManager {
 
     if provider_id.is_dot() {
       crate::protocol_dot::clear_oauth_credentials(&dot_profile_dir);
+    }
+    if provider_id.is_gemini() {
+      crate::protocol_gemini::clear_persisted_state(&dot_profile_dir, &uuid);
     }
 
     if closed_desktop_view {
@@ -2511,6 +2625,10 @@ impl SessionManager {
     clear_reply_sound_custom: Option<bool>,
     notify_only_when_background: Option<bool>,
     download_directory: Option<String>,
+    translation_engine: Option<String>,
+    translation_target_lang: Option<String>,
+    translation_secondary_lang: Option<String>,
+    translation_muse_uuids: Option<Vec<String>>,
   ) -> Result<ManagerSnapshot, String> {
     let shortcut = raw_shortcut.trim().to_string();
     if shortcut.chars().count() > 80 {
@@ -2638,6 +2756,32 @@ impl SessionManager {
       locked.store.settings.reply_sound_custom_name = next_custom_name;
       locked.store.settings.reply_sound_custom_data_url = next_custom_data;
       locked.store.settings.notify_only_when_background = next_notify_bg_only;
+      if let Some(engine) = translation_engine.as_deref() {
+        locked.store.settings.translation_engine =
+          crate::storage::normalize_translation_engine(engine);
+      }
+      if let Some(lang) = translation_target_lang
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+      {
+        locked.store.settings.translation_target_lang = lang.chars().take(24).collect();
+      }
+      if let Some(lang) = translation_secondary_lang
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+      {
+        locked.store.settings.translation_secondary_lang = lang.chars().take(24).collect();
+      }
+      if let Some(uuids) = translation_muse_uuids {
+        locked.store.settings.translation_muse_uuids = uuids
+          .iter()
+          .map(|s| s.trim().chars().take(160).collect::<String>())
+          .filter(|s| !s.is_empty())
+          .take(64)
+          .collect();
+      }
       #[cfg(desktop)]
       if let Some(directory) = download_directory {
         locked.store.settings.download_directory = directory;
@@ -2762,5 +2906,408 @@ impl SessionManager {
       let _ = download_id;
       Err("当前平台不支持打开本地文件夹".to_string())
     }
+  }
+  fn clear_translate_thread_cache_for_account(provider_id: &ProviderId, uuid: &str) {
+    let key = translate_thread_cache_key(provider_id, uuid);
+    if let Ok(mut map) = translate_thread_urls_map().lock() {
+      map.remove(&key);
+    }
+  }
+
+  async fn run_translate_candidates(
+    &self,
+    app: &AppHandle,
+    engine_label: &str,
+    candidates: &[TranslateCandidate],
+    app_data_dir: &std::path::Path,
+    target_lang_name: &str,
+    clipped_text: &str,
+    rr_counter: &std::sync::atomic::AtomicUsize,
+  ) -> Result<crate::storage::TranslateTextResult, String> {
+    let total = candidates.len();
+    let start = rr_counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % total;
+    let prompt = format!(
+      "Terjemahkan teks berikut ke {target_lang_name} secara alami dan akurat. Keluarkan hanya hasil terjemahannya sebagai teks biasa, tanpa mengulang teks asli, tanpa penjelasan, tanda kutip, atau awalan/akhiran apa pun:\n\n{clipped_text}"
+    );
+    let sys = "Kamu adalah penerjemah profesional multibahasa. Keluarkan hanya hasil terjemahan sebagai teks biasa.";
+    let mut last_err = String::new();
+    for offset in 0..total {
+      match &candidates[(start + offset) % total] {
+        TranslateCandidate::ProtocolAccount {
+          key,
+          alias,
+          provider_label,
+          proxy,
+          timezone,
+        } => {
+          let thread_cache_key = translate_thread_cache_key(&key.provider_id, &key.uuid);
+          let cached_thread = translate_thread_urls_map()
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&thread_cache_key).cloned());
+          let outcome = if key.provider_id.is_dot() {
+            let dot_profile_dir = app_data_dir.join("profiles").join(&key.uuid);
+            let cookie_header = self
+              .read_protocol_cookie_header_for_key(app, key)
+              .await
+              .unwrap_or_default();
+            let has_auth = crate::protocol_dot::has_oauth_credentials(&dot_profile_dir)
+              || crate::protocol_dot::has_dot_auth_cookie(&cookie_header);
+            if !has_auth {
+              last_err = format!("账号「{alias}」缺少登录凭据");
+              continue;
+            }
+            match crate::protocol_dot::send_and_stream_reply_with_meta(
+              &dot_profile_dir,
+              proxy.as_ref(),
+              &cookie_header,
+              &prompt,
+              cached_thread.as_deref(),
+              None,
+              None,
+              false,
+            )
+            .await
+            {
+              crate::protocol_client::ProtocolOutcome::Ok(res) => {
+                crate::protocol_client::ProtocolOutcome::Ok(res.reply)
+              }
+              crate::protocol_client::ProtocolOutcome::NeedsAuth(m) => {
+                crate::protocol_client::ProtocolOutcome::NeedsAuth(m)
+              }
+              crate::protocol_client::ProtocolOutcome::FallbackWebView(m) => {
+                crate::protocol_client::ProtocolOutcome::FallbackWebView(m)
+              }
+              crate::protocol_client::ProtocolOutcome::NeedsApproval {
+                partial_text,
+                thread_url,
+                approval,
+              } => crate::protocol_client::ProtocolOutcome::NeedsApproval {
+                partial_text,
+                thread_url,
+                approval,
+              },
+            }
+          } else {
+            let cookie_header = match self.read_protocol_cookie_header_for_key(app, key).await {
+              Ok(c) if !c.trim().is_empty() => c,
+              Ok(_) => {
+                last_err = format!("账号「{alias}」缺少登录 Cookie");
+                continue;
+              }
+              Err(err) => {
+                last_err = format!("账号「{alias}」读取 Cookie 失败: {err}");
+                continue;
+              }
+            };
+            if key.provider_id.is_muse() {
+              // Belum ada side-chat Muse di fork ini; terjemahan berjalan
+              // sebagai chat biasa di akun Muse pengguna sendiri.
+              crate::protocol_muse::send_and_stream_reply(
+                proxy.as_ref(),
+                &cookie_header,
+                &prompt,
+                &[],
+                None,
+              )
+              .await
+            } else if key.provider_id.is_hark() {
+              crate::protocol_hark::send_and_poll_reply(
+                proxy.as_ref(),
+                &cookie_header,
+                timezone.as_deref(),
+                &prompt,
+                &[],
+                cached_thread.as_deref(),
+                None,
+                None,
+              )
+              .await
+            } else if key.provider_id.is_cue() {
+              crate::protocol_cue::send_and_stream_reply(
+                proxy.as_ref(),
+                &cookie_header,
+                timezone.as_deref(),
+                &prompt,
+                cached_thread.as_deref(),
+                None,
+              )
+              .await
+            } else if key.provider_id.is_gemini() {
+              let gemini_profile_dir = app_data_dir.join("profiles").join(&key.uuid);
+              crate::protocol_gemini::send_and_stream_reply(
+                &gemini_profile_dir,
+                &key.uuid,
+                proxy.as_ref(),
+                &cookie_header,
+                &prompt,
+                &[],
+                cached_thread.as_deref(),
+                None,
+              )
+              .await
+            } else {
+              crate::protocol_xiaodou::send_and_stream_reply(
+                proxy.as_ref(),
+                &cookie_header,
+                &prompt,
+                false,
+                None,
+                None,
+              )
+              .await
+            }
+          };
+          match outcome {
+            crate::protocol_client::ProtocolOutcome::Ok(reply)
+              if !reply.text.trim().is_empty() =>
+            {
+              let turl = reply.thread_url.as_deref().map(str::trim).unwrap_or("");
+              if !turl.is_empty() {
+                if let Ok(mut map) = translate_thread_urls_map().lock() {
+                  map.insert(thread_cache_key, turl.to_string());
+                }
+              }
+              return Ok(crate::storage::TranslateTextResult {
+                translated_text: reply.text.trim().to_string(),
+                engine: engine_label.to_string(),
+                account_name: Some(format!("{provider_label} · {alias}")),
+              });
+            }
+            crate::protocol_client::ProtocolOutcome::Ok(_) => {
+              Self::clear_translate_thread_cache_for_account(&key.provider_id, &key.uuid);
+              last_err = format!("账号「{alias}」返回空内容");
+            }
+            crate::protocol_client::ProtocolOutcome::NeedsAuth(msg)
+            | crate::protocol_client::ProtocolOutcome::FallbackWebView(msg) => {
+              Self::clear_translate_thread_cache_for_account(&key.provider_id, &key.uuid);
+              last_err = format!("账号「{alias}」: {msg}");
+            }
+            crate::protocol_client::ProtocolOutcome::NeedsApproval { .. } => {
+              Self::clear_translate_thread_cache_for_account(&key.provider_id, &key.uuid);
+              last_err = format!("账号「{alias}」触发了安全审批");
+            }
+          }
+        }
+        TranslateCandidate::ExternalAgent(ext) => {
+          let res = match ext.kind {
+            ExternalAgentKind::OpenaiApi => {
+              crate::group_transport::execute_openai_api_turn(ext, sys, &prompt, |_| {}).await
+            }
+            ExternalAgentKind::LocalCli => {
+              #[cfg(desktop)]
+              {
+                crate::group_transport::execute_local_cli_turn(
+                  ext,
+                  &format!("{sys}\n\n{prompt}"),
+                  |_| {},
+                )
+                .await
+              }
+              #[cfg(not(desktop))]
+              {
+                Err("移动端暂不支持本地 CLI".to_string())
+              }
+            }
+          };
+          match res {
+            Ok(out) if !out.trim().is_empty() => {
+              return Ok(crate::storage::TranslateTextResult {
+                translated_text: out.trim().to_string(),
+                engine: engine_label.to_string(),
+                account_name: Some(ext.name.clone()),
+              });
+            }
+            Ok(_) => {
+              last_err = format!("外部 Agent「{}」返回空内容", ext.name);
+            }
+            Err(err) => {
+              last_err = format!("外部 Agent「{}」失败: {err}", ext.name);
+            }
+          }
+        }
+      }
+    }
+    Err(if last_err.is_empty() {
+      "Agent 翻译失败".to_string()
+    } else {
+      last_err
+    })
+  }
+
+  pub async fn translate_text(
+    &self,
+    app: &AppHandle,
+    raw_text: &str,
+    target_lang_override: Option<&str>,
+  ) -> Result<crate::storage::TranslateTextResult, String> {
+    let text = raw_text.trim();
+    if text.is_empty() {
+      return Err("待翻译文本不能为空".to_string());
+    }
+    let clipped_text: String = text.chars().take(6000).collect();
+    let (engine, default_lang, secondary_lang, selected_ids, candidates, app_data_dir, brain_candidates) = {
+      let locked = self.inner.lock().await;
+      let settings = &locked.store.settings;
+      let engine = crate::storage::normalize_translation_engine(&settings.translation_engine);
+      let default_lang = settings.translation_target_lang.clone();
+      let secondary_lang = settings.translation_secondary_lang.clone();
+      let selected_ids = settings.translation_muse_uuids.clone();
+      let make_protocol_candidate = |a: &AccountRecord| -> TranslateCandidate {
+        let key = AccountKey {
+          provider_id: a.provider_id.clone(),
+          uuid: a.uuid.clone(),
+        };
+        let proxy = Self::resolve_account_effective_proxy(&locked.store, a)
+          .ok()
+          .flatten();
+        let alias = if a.alias.trim().is_empty() {
+          a.uuid.clone()
+        } else {
+          a.alias.clone()
+        };
+        TranslateCandidate::ProtocolAccount {
+          key,
+          alias,
+          provider_label: provider_short_label(&a.provider_id),
+          proxy,
+          timezone: a.timezone.clone(),
+        }
+      };
+      let selected_lower: HashSet<String> = selected_ids
+        .iter()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .collect();
+      let mut candidates: Vec<TranslateCandidate> = Vec::new();
+      if !selected_lower.is_empty() {
+        for a in &locked.store.accounts {
+          if !supports_protocol_translation(&a.provider_id) {
+            continue;
+          }
+          let full_id = format!("{}:{}", a.provider_id.as_str(), a.uuid).to_ascii_lowercase();
+          let uuid_low = a.uuid.to_ascii_lowercase();
+          if !selected_lower.contains(&uuid_low) && !selected_lower.contains(&full_id) {
+            continue;
+          }
+          candidates.push(make_protocol_candidate(a));
+        }
+        for ext in &locked.store.external_agents {
+          if cfg!(not(desktop)) && ext.kind == ExternalAgentKind::LocalCli {
+            continue;
+          }
+          let ext_id = format!("ext:{}", ext.id).to_ascii_lowercase();
+          if selected_lower.contains(&ext_id) {
+            candidates.push(TranslateCandidate::ExternalAgent(ext.clone()));
+          }
+        }
+      } else {
+        let mut proto_accs: Vec<&AccountRecord> = locked
+          .store
+          .accounts
+          .iter()
+          .filter(|a| {
+            supports_protocol_translation(&a.provider_id)
+              && a.auth_state == AuthState::Authenticated
+          })
+          .collect();
+        proto_accs.sort_by_key(|a| if a.provider_id.is_muse() { 0u8 } else { 1u8 });
+        for a in proto_accs {
+          candidates.push(make_protocol_candidate(a));
+        }
+        for ext in &locked.store.external_agents {
+          if ext.kind == ExternalAgentKind::OpenaiApi {
+            candidates.push(TranslateCandidate::ExternalAgent(ext.clone()));
+          }
+        }
+      }
+      let mut brain_candidates: Vec<TranslateCandidate> = Vec::new();
+      if let Some(bid) = settings.computer_use.local_brain_agent_id.as_deref() {
+        if let Some(ext) = locked.store.external_agents.iter().find(|e| e.id == bid) {
+          if !(cfg!(not(desktop)) && ext.kind == ExternalAgentKind::LocalCli) {
+            brain_candidates.push(TranslateCandidate::ExternalAgent(ext.clone()));
+          }
+        }
+      }
+      if brain_candidates.is_empty() {
+        if let Some(ext) = locked
+          .store
+          .external_agents
+          .iter()
+          .find(|e| e.kind == ExternalAgentKind::OpenaiApi)
+        {
+          brain_candidates.push(TranslateCandidate::ExternalAgent(ext.clone()));
+        }
+      }
+      (
+        engine,
+        default_lang,
+        secondary_lang,
+        selected_ids,
+        candidates,
+        locked.app_data_dir.clone(),
+        brain_candidates,
+      )
+    };
+    let smart_default =
+      pick_smart_target_lang(&clipped_text, default_lang.as_str(), secondary_lang.as_str());
+    let target_lang = target_lang_override
+      .map(str::trim)
+      .filter(|s| !s.is_empty())
+      .unwrap_or(smart_default);
+    let target_lang_name = match target_lang {
+      "id" | "id-ID" => "Bahasa Indonesia",
+      "ms" => "Bahasa Melayu",
+      "zh-CN" | "zh" => "简体中文",
+      "zh-TW" => "繁體中文",
+      "en" | "en-US" => "English",
+      "ja" => "日本語",
+      "ko" => "한국어",
+      "es" => "Español",
+      "fr" => "Français",
+      "de" => "Deutsch",
+      "ar" => "العربية",
+      other => other,
+    };
+    if engine == "brain" {
+      if brain_candidates.is_empty() {
+        return Err(
+          "尚未配置本机内置大脑 / Agent 账号，请先在「本机大脑」中勾选已登录 Agent 或配置 API 后再试"
+            .to_string(),
+        );
+      }
+      static RR_IDX_BRAIN: std::sync::atomic::AtomicUsize =
+        std::sync::atomic::AtomicUsize::new(0);
+      return self
+        .run_translate_candidates(
+          app,
+          "brain",
+          &brain_candidates,
+          &app_data_dir,
+          target_lang_name,
+          &clipped_text,
+          &RR_IDX_BRAIN,
+        )
+        .await;
+    }
+    if candidates.is_empty() {
+      return Err(if selected_ids.is_empty() {
+        "未找到已登录的 Agent 账号，请在 AI 助手中添加并登录账号，或在设置中手动勾选".to_string()
+      } else {
+        "所选用于翻译的 Agent 账号不存在，请在设置中重新勾选".to_string()
+      });
+    }
+    static RR_IDX_AGENT: std::sync::atomic::AtomicUsize =
+      std::sync::atomic::AtomicUsize::new(0);
+    self
+      .run_translate_candidates(
+        app,
+        "agent",
+        &candidates,
+        &app_data_dir,
+        target_lang_name,
+        &clipped_text,
+        &RR_IDX_AGENT,
+      )
+      .await
   }
 }

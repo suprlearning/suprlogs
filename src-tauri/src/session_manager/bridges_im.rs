@@ -13,6 +13,7 @@ impl SessionManager {
         || acc.provider_id.is_hark()
         || acc.provider_id.is_cue()
         || acc.provider_id.is_dot()
+        || acc.provider_id.is_gemini()
         || acc.provider_id.is_xiaodou())
       {
         continue;
@@ -165,6 +166,8 @@ impl SessionManager {
         || (key.provider_id.is_cue() && crate::protocol_cue::extract_cue_token(&cookie_header).is_none())
         || (key.provider_id.is_xiaodou()
           && crate::protocol_xiaodou::extract_xiaodou_session(&cookie_header).is_none())
+        || (key.provider_id.is_gemini()
+          && !crate::protocol_gemini::has_gemini_auth_cookie(&cookie_header))
     };
     if missing_auth {
       return Err("该账号登录态缺失或已过期，请先在Suprlogs中重新登录".to_string());
@@ -205,6 +208,18 @@ impl SessionManager {
             true,
             progress_tx.clone(),
             None,
+          )
+          .await
+        } else if key.provider_id.is_gemini() {
+          crate::protocol_gemini::send_and_stream_reply(
+            &dot_profile_dir,
+            &key.uuid,
+            proxy_url.as_ref(),
+            &cookie_header,
+            prompt,
+            attachments,
+            None,
+            progress_tx.clone(),
           )
           .await
         } else if key.provider_id.is_dot() {

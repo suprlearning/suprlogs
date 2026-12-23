@@ -283,6 +283,10 @@ export interface AppSettings {
   replySoundCustomDataUrl?: string | null;
   notifyOnlyWhenBackground?: boolean;
   aiNoteAccessEnabled?: boolean;
+  translationEngine?: string;
+  translationTargetLang?: string;
+  translationSecondaryLang?: string;
+  translationMuseUuids?: string[];
   relayProxy?: RelayProxyConfig;
   webdav?: WebDavConfig;
   browserBridge?: BrowserBridgeConfig;
@@ -291,6 +295,12 @@ export interface AppSettings {
   mcpServers?: McpServerConfig[];
   localMcp?: LocalMcpServerConfig;
   providerOrder?: string[];
+}
+
+export interface TranslateTextResult {
+  translatedText: string;
+  engine: string;
+  accountName?: string | null;
 }
 
 export type AppearanceDensity = "comfortable" | "compact";
@@ -381,6 +391,8 @@ export interface AccountRecord {
   autoAlias: boolean;
   proxyUrl: string | null;
   proxyViaRelay?: boolean;
+  proxyRelayUrl?: string | null;
+  proxySkipSystemProxy?: boolean;
   proxyPoolId?: string | null;
   proxyPoolNodeId?: string | null;
   proxySessionNonce?: string | null;
@@ -655,6 +667,7 @@ export interface ManagerSnapshot {
   harkBrowserWaitingUuid?: string | null;
   dotBrowserWaitingUuid?: string | null;
   dotOauthAuthorizeUrl?: string | null;
+  geminiBrowserWaitingUuid?: string | null;
   officialRelayUrl?: string | null;
   protocolCaptureEnabled?: boolean;
   customProviders?: CustomProviderRecord[];

@@ -10,6 +10,8 @@
       auto_alias: false,
       proxy_url: None,
       proxy_via_relay: false,
+      proxy_relay_url: None,
+      proxy_skip_system_proxy: false,
       proxy_pool_id: None,
       proxy_pool_node_id: None,
       proxy_session_nonce: None,
@@ -1128,6 +1130,7 @@
         watcher_running: false,
         probe_notify: Arc::new(tokio::sync::Notify::new()),
         last_used_ms: 1,
+        proxy_timeout_deadline_ms: 0,
         alive_flag: Arc::new(AtomicBool::new(true)),
       },
     );
@@ -1269,6 +1272,7 @@
         watcher_running: false,
         probe_notify: Arc::new(tokio::sync::Notify::new()),
         last_used_ms: 1,
+        proxy_timeout_deadline_ms: 0,
         alive_flag: Arc::new(AtomicBool::new(true)),
       },
     );
@@ -1479,6 +1483,7 @@
         watcher_running: false,
         probe_notify: Arc::new(tokio::sync::Notify::new()),
         last_used_ms: 1,
+        proxy_timeout_deadline_ms: 0,
         alive_flag: Arc::new(AtomicBool::new(true)),
       },
     );

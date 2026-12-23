@@ -563,6 +563,7 @@ pub fn is_provider_first_party_media_url(
     "cue" => &["manus.im", "cue.ai", "cue.im"],
     "hark" => &["hark.com", "hark.ai"],
     "dot" => &["openai.com", "chatgpt.com"],
+    "gemini" => &["gemini.google.com", "google.com", "googleusercontent.com", "lh3.googleusercontent.com"],
     "xiaodou" => &["doubao.com", "bytedance.com", "byteimg.com"],
     _ => &[],
   };
@@ -577,11 +578,23 @@ pub async fn fetch_media_response(
   cookie_header: &str,
   media_url: &str,
 ) -> Option<reqwest::Response> {
+  fetch_media_response_with_timeout(proxy_url, provider_id, cookie_header, media_url, 30).await
+}
+
+// Upstream 0.9.8/0.9.13: varian timeout untuk unduh media besar (video).
+// Pagar SSRF/cookie first-party di bawah tetap versi Suprlogs.
+pub async fn fetch_media_response_with_timeout(
+  proxy_url: Option<&url::Url>,
+  provider_id: &crate::providers::ProviderId,
+  cookie_header: &str,
+  media_url: &str,
+  timeout_secs: u64,
+) -> Option<reqwest::Response> {
   let mut url = url::Url::parse(media_url.trim()).ok()?;
   let system_proxy = proxy_url.is_none().then(
     hyper_util::client::proxy::matcher::Matcher::from_system,
   );
-  let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+  let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs.max(1));
   let mut send_cookie = !cookie_header.trim().is_empty();
   for _ in 0..=5 {
     if !is_safe_public_url(url.as_str(), false)

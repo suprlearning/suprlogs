@@ -33,6 +33,7 @@ impl SessionManager {
             && !acc.lightweight_chat
             && !member_key.provider_id.is_cue()
             && !member_key.provider_id.is_xiaodou()
+            && !member_key.provider_id.is_gemini()
           {
             Err(if cfg!(not(desktop)) {
               SetupAbort::MobileError(
@@ -136,35 +137,59 @@ impl SessionManager {
       return None;
     };
     let followup_atts = crate::desktop_tools::take_group_followup_attachments(msg_id);
-    let user_uploads: Vec<crate::protocol_client::DirectUploadAttachment> = if !followup_atts.is_empty() {
-      followup_atts
-    } else {
-      let should_attach_uploads = self
-        .should_attach_user_uploads_for_msg(group_id, msg_id, hop_depth, attachment.is_some())
-        .await;
-      if should_attach_uploads {
+    let needs_binary_uploads =
+      member_key.provider_id.is_hark() || member_key.provider_id.is_muse();
+    let user_uploads: Vec<crate::protocol_client::DirectUploadAttachment> =
+      if !followup_atts.is_empty() {
+        followup_atts
+      } else {
         self
-          .load_user_turn_attachments(group_id, user_msg_id)
+          .load_turn_attachments_for_msg(
+            group_id,
+            msg_id,
+            user_msg_id,
+            hop_depth,
+            needs_binary_uploads,
+          )
           .await
           .into_iter()
           .map(|(att, _)| att)
           .collect()
-      } else {
-        Vec::new()
-      }
-    };
-    let prompt = if !user_uploads.is_empty()
-      && !member_key.provider_id.is_hark()
-      && !member_key.provider_id.is_muse()
-    {
-      let notes = user_uploads
-        .iter()
-        .map(|u| format!("[用户附件: {} ({}, {} bytes)]", u.name, u.mime_type, u.size))
-        .collect::<Vec<_>>()
-        .join("\n");
-      format!("{}\n\n{notes}", base_prompt.trim())
+      };
+    // Dokumen lampiran diekstrak lokal (PDF/DOCX/XLSX) dan ditempel ke
+    // prompt semua anggota; lampiran non-dokumen tetap dicatat namanya
+    // untuk anggota yang tidak menerima unggahan biner.
+    let doc_block = if user_uploads.is_empty() {
+      None
     } else {
-      base_prompt
+      crate::doc_extract::format_extracted_documents_block(&user_uploads)
+    };
+    let prompt = {
+      let mut parts: Vec<String> = Vec::new();
+      if !base_prompt.trim().is_empty() {
+        parts.push(base_prompt.trim().to_string());
+      }
+      if let Some(doc_block) = doc_block {
+        parts.push(doc_block);
+      }
+      if !user_uploads.is_empty()
+        && !member_key.provider_id.is_hark()
+        && !member_key.provider_id.is_muse()
+      {
+        let notes = user_uploads
+          .iter()
+          .filter(|u| !crate::doc_extract::is_document_attachment(u))
+          .map(|u| format!("[Lampiran pengguna: {} ({}, {} bytes)]", u.name, u.mime_type, u.size))
+          .collect::<Vec<_>>();
+        if !notes.is_empty() {
+          parts.push(notes.join("\n"));
+        }
+      }
+      if parts.is_empty() {
+        base_prompt
+      } else {
+        parts.join("\n\n")
+      }
     };
     if prompt.trim().is_empty() && user_uploads.is_empty() {
       #[cfg(not(desktop))]
@@ -209,17 +234,22 @@ impl SessionManager {
       cookie_header.trim().is_empty()
         || (member_key.provider_id.is_xiaodou()
           && crate::protocol_xiaodou::extract_xiaodou_session(&cookie_header).is_none())
+        || (member_key.provider_id.is_gemini()
+          && !crate::protocol_gemini::has_gemini_auth_cookie(&cookie_header))
     };
     if missing_member_auth {
       if cfg!(not(desktop))
         || member_key.provider_id.is_cue()
         || member_key.provider_id.is_xiaodou()
         || member_key.provider_id.is_dot()
+        || member_key.provider_id.is_gemini()
       {
         let msg = if member_key.provider_id.is_cue() {
           "未读取到 Cue 登录凭据，请重新授权"
         } else if member_key.provider_id.is_dot() {
           "请先在 Dot 账号页完成系统浏览器 OpenAI 授权"
+        } else if member_key.provider_id.is_gemini() {
+          "缺少 Gemini 登录 Cookie（需包含 __Secure-1PSID），请在账号页导入 Cookie"
         } else if member_key.provider_id.is_xiaodou() {
           "未读取到小豆登录 Cookie，请重新登录或导入 Cookie"
         } else if member_key.provider_id.is_muse() {
@@ -350,6 +380,18 @@ impl SessionManager {
         false,
         Some(prog_tx.clone()),
         Some(&checkpoint),
+      )
+      .await
+    } else if member_key.provider_id.is_gemini() {
+      crate::protocol_gemini::send_and_stream_reply(
+        &dot_profile_dir,
+        &base_key.uuid,
+        proxy_url.as_ref(),
+        &cookie_header,
+        &prompt,
+        &user_uploads,
+        bound_thread_url.as_deref(),
+        Some(prog_tx.clone()),
       )
       .await
     } else if member_key.provider_id.is_dot() {
@@ -615,6 +657,7 @@ impl SessionManager {
           || member_key.provider_id.is_cue()
           || member_key.provider_id.is_xiaodou()
           || member_key.provider_id.is_dot()
+          || member_key.provider_id.is_gemini()
         {
           self
             .update_group_message_state(
@@ -910,6 +953,7 @@ impl SessionManager {
           || member_key.provider_id.is_cue()
           || member_key.provider_id.is_xiaodou()
           || member_key.provider_id.is_dot()
+          || member_key.provider_id.is_gemini()
         {
           proto_done = self
             .try_protocol_member_turn(
@@ -925,9 +969,15 @@ impl SessionManager {
               hop_depth,
             )
             .await;
-          if proto_done.is_none() && (member_key.provider_id.is_cue() || member_key.provider_id.is_xiaodou()) {
+          if proto_done.is_none()
+            && (member_key.provider_id.is_cue()
+              || member_key.provider_id.is_xiaodou()
+              || member_key.provider_id.is_gemini())
+          {
             let msg = if member_key.provider_id.is_cue() {
               "Cue 原生协议调用未能启动，请检查账号凭据后重试"
+            } else if member_key.provider_id.is_gemini() {
+              "Gemini 原生协议调用未能启动，请检查 Cookie 后重试"
             } else {
               "小豆原生协议调用未能启动，请检查账号 Cookie 后重试"
             };
@@ -1168,14 +1218,15 @@ impl SessionManager {
       return None;
     };
 
-    let should_attach_uploads = self
-      .should_attach_user_uploads_for_msg(group_id, msg_id, hop_depth, false)
+    let user_uploads_with_paths = self
+      .load_turn_attachments_for_msg(
+        group_id,
+        msg_id,
+        user_msg_id,
+        hop_depth,
+        agent.kind == ExternalAgentKind::OpenaiApi,
+      )
       .await;
-    let user_uploads_with_paths = if should_attach_uploads {
-      self.load_user_turn_attachments(group_id, user_msg_id).await
-    } else {
-      Vec::new()
-    };
 
     if !self
       .update_group_message_state(
@@ -1455,26 +1506,45 @@ impl SessionManager {
     }
     use base64::Engine as _;
     let mut ready_uploads: Vec<crate::protocol_client::DirectUploadAttachment> = Vec::new();
-    for att in uploads {
-      if !att.data_base64.trim().is_empty() {
-        if att.data_base64.len() <= 70_000_000 {
-          ready_uploads.push(att.clone());
+    let pending_to_load: Vec<crate::protocol_client::DirectUploadAttachment> = uploads.to_vec();
+    let loaded = tokio::task::spawn_blocking(move || {
+      const MAX_WEBVIEW_TOTAL_BYTES: usize = 64 * 1024 * 1024;
+      let mut out = Vec::new();
+      let mut total_bytes: usize = 0;
+      for att in pending_to_load {
+        if !att.data_base64.trim().is_empty() {
+          let approx = (att.data_base64.len() / 4) * 3;
+          if att.data_base64.len() <= 70_000_000
+            && total_bytes.saturating_add(approx) <= MAX_WEBVIEW_TOTAL_BYTES
+          {
+            total_bytes = total_bytes.saturating_add(approx);
+            out.push(att);
+          }
+          continue;
         }
-        continue;
-      }
-      if let Some(lp) = att.local_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        if let Ok(meta) = std::fs::metadata(lp) {
-          if meta.is_file() && meta.len() <= 50 * 1024 * 1024 {
-            if let Ok(bytes) = std::fs::read(lp) {
-              let mut cloned = att.clone();
-              cloned.data_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-              cloned.size = bytes.len();
-              ready_uploads.push(cloned);
+        if let Some(lp) = att.local_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+          if let Ok(meta) = std::fs::metadata(lp) {
+            let len = meta.len() as usize;
+            if meta.is_file()
+              && meta.len() <= 50 * 1024 * 1024
+              && total_bytes.saturating_add(len) <= MAX_WEBVIEW_TOTAL_BYTES
+            {
+              if let Ok(bytes) = std::fs::read(lp) {
+                let mut cloned = att.clone();
+                cloned.data_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+                cloned.size = bytes.len();
+                total_bytes = total_bytes.saturating_add(bytes.len());
+                out.push(cloned);
+              }
             }
           }
         }
       }
-    }
+      out
+    })
+    .await
+    .unwrap_or_default();
+    ready_uploads.extend(loaded);
     if ready_uploads.is_empty() {
       return false;
     }
@@ -1492,6 +1562,7 @@ impl SessionManager {
           .map(|u| u.name.as_str())
           .unwrap_or("");
         let check_js = build_group_check_attached_js(adapter, last_name);
+        let mut ready = false;
         for _ in 0..12 {
           tokio::time::sleep(std::time::Duration::from_millis(450)).await;
           if Self::eval_json_callback(wv, &check_js)
@@ -1499,10 +1570,11 @@ impl SessionManager {
             .and_then(|v| v.get("ready").and_then(|b| b.as_bool()))
             .unwrap_or(false)
           {
+            ready = true;
             break;
           }
         }
-        return true;
+        return ready;
       }
     }
 
@@ -1720,8 +1792,29 @@ impl SessionManager {
       };
 
       let mut effective_prompt_text = prompt_text;
+      let turn_uploads: Vec<crate::protocol_client::DirectUploadAttachment> = self
+        .load_turn_attachments_for_msg(group_id, msg_id, user_msg_id, hop_depth, true)
+        .await
+        .into_iter()
+        .map(|(att, _)| att)
+        .collect();
       if let Some(att) = attachment {
-        let attached_ok = Self::try_attach_file_in_webview(&wv, &adapter, att).await;
+        let had_combined = !turn_uploads.is_empty();
+        let attached_ok = if had_combined {
+          use base64::Engine as _;
+          let mut combined = Vec::with_capacity(turn_uploads.len() + 1);
+          combined.push(crate::protocol_client::DirectUploadAttachment {
+            name: att.filename.clone(),
+            mime_type: "text/markdown".to_string(),
+            size: att.content.len(),
+            data_base64: base64::engine::general_purpose::STANDARD.encode(att.content.as_bytes()),
+            local_path: None,
+          });
+          combined.extend(turn_uploads.iter().cloned());
+          Self::try_attach_binary_files_in_webview(&wv, &adapter, &combined).await
+        } else {
+          Self::try_attach_file_in_webview(&wv, &adapter, att).await
+        };
         if !attached_ok {
           if let Some(fb_stage) = fallback_stage_instruction {
             if let Some((_, _, fb_prompt, fb_fingerprint, fb_context_ids)) = self
@@ -1743,19 +1836,8 @@ impl SessionManager {
             }
           }
         }
-      } else if self
-        .should_attach_user_uploads_for_msg(group_id, msg_id, hop_depth, false)
-        .await
-      {
-        let uploads: Vec<crate::protocol_client::DirectUploadAttachment> = self
-          .load_user_turn_attachments(group_id, user_msg_id)
-          .await
-          .into_iter()
-          .map(|(att, _)| att)
-          .collect();
-        if !uploads.is_empty() {
-          let _ = Self::try_attach_binary_files_in_webview(&wv, &adapter, &uploads).await;
-        }
+      } else if !turn_uploads.is_empty() {
+        let _ = Self::try_attach_binary_files_in_webview(&wv, &adapter, &turn_uploads).await;
       }
 
       if let Err(error) = self.store_group_submission(
@@ -1787,6 +1869,9 @@ impl SessionManager {
         };
         if should_refocus_manager {
           if let Some(mgr_wv) = app.get_webview("manager") {
+            #[cfg(windows)]
+            platform::focus_desktop_webview(&mgr_wv);
+            #[cfg(not(windows))]
             let _ = mgr_wv.set_focus();
           }
         }

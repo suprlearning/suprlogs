@@ -332,6 +332,16 @@ fn build_openai_user_content(
   }
   for att in attachments {
     let b64 = att.data_base64.trim();
+    let mime_pre = infer_attachment_mime(att);
+    if !mime_pre.to_ascii_lowercase().starts_with("image/") {
+      if let Some(doc_text) = crate::doc_extract::extract_attachment_text(att) {
+        parts.push(serde_json::json!({
+          "type": "text",
+          "text": format!("[Isi dokumen lampiran: {}]\n{}", att.name, doc_text)
+        }));
+        continue;
+      }
+    }
     if b64.is_empty() {
       if let Some(lp) = att
         .local_path

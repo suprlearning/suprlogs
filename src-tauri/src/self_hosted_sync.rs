@@ -42,6 +42,17 @@ pub struct SelfHostedDeviceInfo {
   pub current: bool,
 }
 
+/// Profil + daftar perangkat akun sinkronisasi self-hosted (adopsi 0.9.0
+/// `list_devices_with_profile`, tanpa field plan/Pro upstream).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelfHostedDevicesResponse {
+  #[serde(default)]
+  pub username: String,
+  #[serde(default)]
+  pub devices: Vec<SelfHostedDeviceInfo>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SelfHostedEventEnvelope {
@@ -313,6 +324,14 @@ pub async fn list_devices(
   base_url: &str,
   token: &str,
 ) -> Result<Vec<SelfHostedDeviceInfo>, String> {
+  Ok(list_devices_with_profile(app, base_url, token).await?.devices)
+}
+
+pub async fn list_devices_with_profile(
+  app: &AppHandle,
+  base_url: &str,
+  token: &str,
+) -> Result<SelfHostedDevicesResponse, String> {
   let clean_base = normalize_self_hosted_url(base_url)?;
   let headers = bearer_headers(token, false)?;
   let url = format!("{clean_base}/v1/auth/devices");
@@ -323,14 +342,9 @@ pub async fn list_devices(
   if !(200..300).contains(&status) {
     return Err(parse_error_message(&body, format!("获取设备列表失败（HTTP {status}）")));
   }
-  #[derive(Deserialize)]
-  struct Resp {
-    #[serde(default)]
-    devices: Vec<SelfHostedDeviceInfo>,
-  }
-  let parsed: Resp =
+  let parsed: SelfHostedDevicesResponse =
     serde_json::from_str(&body).map_err(|_| "解析设备列表响应失败".to_string())?;
-  Ok(parsed.devices)
+  Ok(parsed)
 }
 
 pub async fn revoke_device(
@@ -742,6 +756,27 @@ impl SelfHostedRealtimeRuntime {
 
     tauri::async_runtime::spawn(async move {
       let mut backoff_secs = 2u64;
+      let mut last_emitted: Option<(bool, bool, Option<String>)> = None;
+      let last_pulled_snap_rev = Arc::new(AtomicU64::new(0));
+      let pulling_snap_rev = Arc::new(AtomicU64::new(0));
+      let emit_if_changed = |rt: &SelfHostedRealtimeRuntime,
+                             mgr: &Arc<SessionManager>,
+                             app: &AppHandle,
+                             last_emitted: &mut Option<(bool, bool, Option<String>)>| {
+        let st = rt.status();
+        let key = (st.connected, st.connecting, st.last_error.clone());
+        let should_emit = last_emitted.as_ref() != Some(&key);
+        if should_emit {
+          *last_emitted = Some(key);
+        }
+        let mgr_ref = Arc::clone(mgr);
+        let app_ref = app.clone();
+        async move {
+          if should_emit {
+            mgr_ref.emit_current_snapshot(&app_ref).await;
+          }
+        }
+      };
       loop {
         if rt.generation.load(Ordering::SeqCst) != next_gen {
           break;
@@ -761,7 +796,7 @@ impl SelfHostedRealtimeRuntime {
               st.connected = false;
               st.last_error = Some(format!("构造 WS 请求失败: {err}"));
             });
-            mgr.emit_current_snapshot(&app).await;
+            emit_if_changed(&rt, &mgr, &app, &mut last_emitted).await;
             break;
           }
         };
@@ -791,7 +826,7 @@ impl SelfHostedRealtimeRuntime {
                 format!("连接实时同步通道失败: {err}")
               });
             });
-            mgr.emit_current_snapshot(&app).await;
+            emit_if_changed(&rt, &mgr, &app, &mut last_emitted).await;
             if unauthorized {
               break;
             }
@@ -799,18 +834,18 @@ impl SelfHostedRealtimeRuntime {
               _ = stop_rx.changed() => break,
               _ = tokio::time::sleep(Duration::from_secs(backoff_secs)) => {}
             }
-            backoff_secs = (backoff_secs * 2).min(30);
+            backoff_secs = (backoff_secs * 2).min(60);
             continue;
           }
         };
 
-        backoff_secs = 2;
+        let connected_at = std::time::Instant::now();
         rt.update_status(next_gen, |st| {
           st.connecting = false;
           st.connected = true;
           st.last_error = None;
         });
-        mgr.emit_current_snapshot(&app).await;
+        emit_if_changed(&rt, &mgr, &app, &mut last_emitted).await;
         {
           let mgr_hb = Arc::clone(&mgr);
           let app_hb = app.clone();
@@ -870,11 +905,25 @@ impl SelfHostedRealtimeRuntime {
                         if srv_seq > cur_cursor {
                           let _ = mgr.self_hosted_sync_pull_events_internal(&app).await;
                         }
-                        if snap_rev > 0 {
+                        if snap_rev > last_pulled_snap_rev.load(Ordering::SeqCst)
+                          && pulling_snap_rev.load(Ordering::SeqCst) < snap_rev
+                        {
+                          pulling_snap_rev.store(snap_rev, Ordering::SeqCst);
                           let mgr_pull = Arc::clone(&mgr);
                           let app_pull = app.clone();
+                          let pulled_ref = Arc::clone(&last_pulled_snap_rev);
+                          let pulling_ref = Arc::clone(&pulling_snap_rev);
                           tauri::async_runtime::spawn(async move {
-                            mgr_pull.run_cloud_auto_pull(&app_pull, false).await;
+                            let ok = mgr_pull.run_cloud_auto_pull(&app_pull, false).await;
+                            if ok {
+                              pulled_ref.fetch_max(snap_rev, Ordering::SeqCst);
+                            }
+                            let _ = pulling_ref.compare_exchange(
+                              snap_rev,
+                              0,
+                              Ordering::SeqCst,
+                              Ordering::SeqCst,
+                            );
                           });
                         }
                       }
@@ -921,12 +970,18 @@ impl SelfHostedRealtimeRuntime {
           st.connected = false;
           st.connecting = true;
         });
-        mgr.emit_current_snapshot(&app).await;
+        emit_if_changed(&rt, &mgr, &app, &mut last_emitted).await;
+        let session_dur = connected_at.elapsed();
+        if session_dur >= Duration::from_secs(30) {
+          backoff_secs = 2;
+        }
         tokio::select! {
           _ = stop_rx.changed() => break,
           _ = tokio::time::sleep(Duration::from_secs(backoff_secs)) => {}
         }
-        backoff_secs = (backoff_secs * 2).min(30);
+        if session_dur < Duration::from_secs(30) {
+          backoff_secs = (backoff_secs * 2).min(60);
+        }
       }
     });
   }
