@@ -143,6 +143,10 @@ fn check_nodes_subset_mobile(
   let mut config = build_singbox_config_full(&entries, None, None, &[], None, enable_ipv6);
   config["inbounds"] = json!([]);
   config["route"] = json!({ "final": "direct" });
+  // DNS rule WireGuard menunjuk inbound yang baru dihapus di atas.
+  if let Some(dns) = config.get_mut("dns").and_then(|v| v.as_object_mut()) {
+    dns.remove("rules");
+  }
   Engine::start_config(config).map(drop)
 }
 

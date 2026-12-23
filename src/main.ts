@@ -309,12 +309,15 @@ type ModalMode =
       bypassTunDraft: boolean;
       dynamicRotatingDraft: boolean;
       selectedAccounts: AccountKey[];
-      sourceTab: "sub" | "manual";
+      sourceTab: "sub" | "manual" | "wg";
       subUrlDraft: string;
       subFilterDraft: string;
       subNodes: SubscriptionNode[];
       subFetching?: boolean;
       subError?: string;
+      wgDraft?: string;
+      wgError?: string;
+      wgImporting?: boolean;
       subTestMap?: Record<string, ProxyPoolSubLatency>;
       testing?: boolean;
       testResults?: ProxyPoolNodeTestResult[];
@@ -352,6 +355,7 @@ type ModalMode =
       adaptersSnap?: SiteAdaptersSnapshot | null;
       adaptersJsonDraft: string;
       adaptersLoaded?: boolean;
+      profileMsg?: string;
       error?: string;
       saving?: boolean;
     }
@@ -384,6 +388,7 @@ type ModalMode =
       mcpTokenDraft: string;
       mcpTestingId?: string | null;
       mcpTestResults: Record<string, McpToolTestResult>;
+      httpWarnAckUrl?: string;
       error?: string;
       saving?: boolean;
     }
@@ -403,6 +408,7 @@ type ModalMode =
       enableComputerUseDraft: boolean;
       fetchedModels: string[];
       fetchingModels?: boolean;
+      httpWarnAckUrl?: string;
       error?: string;
       saving?: boolean;
     }
@@ -4994,6 +5000,39 @@ function isLocalhostApiUrl(rawUrl: string): boolean {
   return false;
 }
 
+// http:// non-loopback: API key & isi chat lewat tanpa enkripsi.
+function isInsecureHttpApiUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl.trim());
+    if (u.protocol !== "http:") return false;
+    const h = u.hostname.toLowerCase();
+    return !(
+      h === "localhost" ||
+      h === "127.0.0.1" ||
+      h === "::1" ||
+      h === "0.0.0.0" ||
+      h.endsWith(".localhost")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function httpApiWarningHtml(rawUrl: string): string {
+  return isInsecureHttpApiUrl(rawUrl)
+    ? `<div class="http-api-warning" role="alert">⚠️ ${tHtml("警告：此 Base URL 使用未加密的 http://，API Key 和对话内容可能被同一网络或中间环节读取。仅建议用于自有服务器（家庭局域网 / 自有 VPS），不要用于付费公共 API。")}</div>`
+    : "";
+}
+
+// Gate simpan: klik pertama menampilkan peringatan, klik kedua baru menyimpan.
+function needsHttpWarningAck(modal: { baseUrlDraft: string; httpWarnAckUrl?: string; error?: string }): boolean {
+  const url = modal.baseUrlDraft.trim();
+  if (!isInsecureHttpApiUrl(url) || modal.httpWarnAckUrl === url) return false;
+  modal.httpWarnAckUrl = url;
+  modal.error = t("警告：此 Base URL 使用未加密的 http://，API Key 和对话内容可能被同一网络或中间环节读取。仅建议用于自有服务器（家庭局域网 / 自有 VPS），不要用于付费公共 API。如确认无误，请再次点击保存。");
+  return true;
+}
+
 function isRemoteHostedAgent(state: ManagerSnapshot, ext: ExternalAgentRecord): boolean {
   const hostId = ext.hostDeviceId?.trim();
   if (!hostId) return false;
@@ -8127,6 +8166,14 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <button class="knowledge-tab ${kModal.tab === "roles" ? "active" : ""}" data-knowledge-tab="roles" type="button" ${saving ? "disabled" : ""}>${tHtml("分工 &amp; 会话")}</button>
             <button class="knowledge-tab ${kModal.tab === "adapters" ? "active" : ""}" data-knowledge-tab="adapters" type="button" ${saving ? "disabled" : ""}>${tHtml("站点规则{0}", kModal.adaptersSnap?.hasOverrides ? " *" : "")}</button>
           </div>
+          <div class="skill-presets-row">
+            <span class="skill-presets-label">${tHtml("AI 团队档案：")}</span>
+            <button id="modal-team-profile-export-btn" class="mini-btn" type="button" ${saving ? "disabled" : ""}>${tHtml("导出团队档案 JSON")}</button>
+            <label class="mini-btn" for="modal-team-profile-picker">${tHtml("导入团队档案")}</label>
+            <input id="modal-team-profile-picker" class="sync-file-input" type="file" accept=".json,application/json,text/plain" ${saving ? "disabled" : ""} hidden />
+          </div>
+          <div class="modal-hint">${tHtml("团队档案只含共享上下文、共享技能与成员分工（按名称匹配），不含 Cookie、令牌、密码或会话链接。换账号或换设备时导入到新群聊，检查后再保存。")}</div>
+          ${kModal.profileMsg ? `<div class="modal-hint" role="status">${escapeHtml(kModal.profileMsg)}</div>` : ""}
           ${tabBody}
           ${kModal.error ? `<div id="modal-error-box" class="update-error-box" role="alert">${escapeHtml(tBackend(kModal.error))}</div>` : ""}
           <div class="modal-footer">
@@ -8217,6 +8264,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       <div class="setting-field">
         <label class="modal-desc" for="brain-url-input">Base URL</label>
         <input id="brain-url-input" class="modal-input" maxlength="260" placeholder="${tHtml("例如 http://127.0.0.1:3425/v1 或 https://api.openai.com/v1")}" value="${escapeHtml(bModal.baseUrlDraft)}" ${saving ? "disabled" : ""} />
+        ${httpApiWarningHtml(bModal.baseUrlDraft)}
       </div>
       <div class="setting-field">
         <label class="modal-desc" for="brain-key-input">API Key</label>
@@ -8536,6 +8584,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       eModal.formKind === "openai_api"
         ? `
           <input id="ext-agent-url-input" class="modal-input" maxlength="260" placeholder="${tHtml("Base URL（例如 https://api.deepseek.com/v1 或 http://127.0.0.1:11434/v1）")}" value="${escapeHtml(eModal.baseUrlDraft)}" ${saving ? "disabled" : ""} />
+          ${httpApiWarningHtml(eModal.baseUrlDraft)}
           <input id="ext-agent-key-input" class="modal-input" maxlength="512" type="password" placeholder="${tHtml("API Key（本机 Ollama 可留空）")}" value="${escapeHtml(eModal.apiKeyDraft)}" ${saving ? "disabled" : ""} />
           <div class="ext-model-row">
             <input id="ext-agent-model-input" class="modal-input" maxlength="120" placeholder="${tHtml("模型名称（例如 gpt-4o / deepseek-chat / qwen2.5:14b）")}" value="${escapeHtml(eModal.modelDraft)}" ${saving ? "disabled" : ""} />
@@ -8614,7 +8663,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     const saving = Boolean(ppModal.saving);
     const testing = Boolean(ppModal.testing);
     const subFetching = Boolean(ppModal.subFetching);
-    const busyPool = saving || testing || subFetching;
+    const busyPool = saving || testing || subFetching || Boolean(ppModal.wgImporting);
     const editing = Boolean(ppModal.poolId);
     const poolAccounts = state.accounts;
     const providerMap = new Map(state.providers.map((p) => [p.id, localizeProviderShortName(p)]));
@@ -8771,6 +8820,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   <div class="pool-source-tabs" role="tablist">
                     <button class="pool-source-tab ${activeTab === "sub" ? "active" : ""}" data-pool-source-tab="sub" type="button" role="tab" aria-selected="${activeTab === "sub"}" ${busyPool ? "disabled" : ""}>${tHtml("订阅节点")} <span>(${enabledSubCount})</span></button>
                     <button class="pool-source-tab ${activeTab === "manual" ? "active" : ""}" data-pool-source-tab="manual" type="button" role="tab" aria-selected="${activeTab === "manual"}" ${busyPool ? "disabled" : ""}>${tHtml("手动节点")} <span id="pool-manual-count">(${manualCount})</span></button>
+                    <button class="pool-source-tab ${activeTab === "wg" ? "active" : ""}" data-pool-source-tab="wg" type="button" role="tab" aria-selected="${activeTab === "wg"}" ${busyPool ? "disabled" : ""}>WireGuard <span>(${ppModal.subNodes.filter((n) => n.protocol.toLowerCase() === "wireguard" && n.enabled).length})</span></button>
                   </div>
                   <button id="pool-test-btn" class="btn mini-test-btn" type="button" title="${escapeHtml(t("按「{0}」入口真实测速", testTargetShortName))}" ${busyPool ? "disabled" : ""}>${testing ? t("测速中...") : t("测速")}</button>
                 </div>
@@ -8818,7 +8868,44 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                           : `<div class="modal-hint">${tHtml("支持 vmess / vless / ss / trojan / hysteria2 / tuic / anytls。仅监听本机随机端口供绑定账号使用，不改系统代理。")}</div>`
                       }
                     `
-                    : `
+                    : activeTab === "wg"
+                      ? `
+                      <div class="modal-hint">${tHtml("导入 WireGuard .conf 配置（例如 Surfshark：my.surfshark.com → VPN → Manual setup → WireGuard，生成密钥后按地区下载 .conf）。可多选文件，一次导入多个地区，再把不同账号固定到不同节点。")}</div>
+                      <div class="update-error-box pool-sub-error" role="alert">${tHtml("警告：.conf 文件包含 PrivateKey 私钥，等于钥匙，不要分享给任何人。私钥会像代理密码一样保存在本机，并随加密同步一起同步。")}</div>
+                      <div class="sync-inline-row">
+                        <label class="btn mini-test-btn" for="pool-wg-file-picker">${tHtml("选择 .conf 文件")}</label>
+                        <input id="pool-wg-file-picker" class="sync-file-input" type="file" accept=".conf,text/plain" multiple ${busyPool ? "disabled" : ""} hidden />
+                      </div>
+                      <textarea id="pool-wg-input" class="modal-input pool-textarea" rows="5" placeholder="[Interface]&#10;PrivateKey = ...&#10;Address = 10.14.0.2/32&#10;DNS = 10.14.0.1&#10;&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = sg.example.com:51820&#10;AllowedIPs = 0.0.0.0/0, ::/0" spellcheck="false" ${busyPool ? "disabled" : ""}>${escapeHtml(ppModal.wgDraft ?? "")}</textarea>
+                      <div class="sync-inline-row">
+                        <button id="pool-wg-import-btn" class="btn mini-test-btn" type="button" ${busyPool ? "disabled" : ""}>${ppModal.wgImporting ? t("导入中...") : t("导入粘贴的配置")}</button>
+                      </div>
+                      ${
+                        ppModal.wgError
+                          ? `<div class="update-error-box pool-sub-error" role="alert">${escapeHtml(tBackend(ppModal.wgError))}</div>`
+                          : ""
+                      }
+                      ${
+                        ppModal.subNodes.some((n) => n.protocol.toLowerCase() === "wireguard")
+                          ? `<div class="pool-sub-list">
+                              ${ppModal.subNodes
+                                .filter((n) => n.protocol.toLowerCase() === "wireguard")
+                                .map(
+                                  (n) => `
+                                <label class="pool-sub-item ${n.enabled ? "checked" : ""}">
+                                  <input type="checkbox" data-sub-node-id="${escapeHtml(n.id)}" ${n.enabled ? "checked" : ""} ${busyPool ? "disabled" : ""} />
+                                  <span class="pool-proto-tag">WG</span>
+                                  <span class="pool-sub-name" title="${escapeHtml(`${n.server}:${n.port}`)}">${escapeHtml(n.name)}</span>
+                                  ${renderSubLatency(n)}
+                                </label>
+                              `
+                                )
+                                .join("")}
+                            </div>`
+                          : `<div class="modal-hint">${tHtml("尚未导入 WireGuard 节点。导入后勾选节点并保存代理池，再到账号设置里把账号绑定到这个池（可固定到某个地区节点）。")}</div>`
+                      }
+                    `
+                      : `
                       <textarea id="pool-proxies-input" class="modal-input pool-textarea" rows="4" placeholder="http://{account}:TOKEN@127.0.0.1:2260&#10;https://user:pass@proxy.example.com:8443&#10;http://127.0.0.1:17891-17895&#10;socks5://user:pass@1.2.3.4:1080" spellcheck="false" ${saving ? "disabled" : ""}>${escapeHtml(ppModal.proxiesDraft)}</textarea>
                       <div class="modal-hint">${tHtml("支持纯动态入口（如 socks5://user:pass@host:1000）及模板占位符：{0}（按账号粘性会话，可一键换 IP）、{1}（按连接随机换 IP）", "<code>{session}</code>", "<code>{rand}</code>")}</div>
                       ${
@@ -17897,7 +17984,12 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         if (modal.kind !== "proxy-pool" || modal.saving || modal.testing || modal.subFetching) {
           return;
         }
-        const tab = btn.dataset.poolSourceTab === "manual" ? "manual" : "sub";
+        const tab =
+          btn.dataset.poolSourceTab === "manual"
+            ? "manual"
+            : btn.dataset.poolSourceTab === "wg"
+              ? "wg"
+              : "sub";
         if (modal.sourceTab === tab) return;
         modal.sourceTab = tab;
         modal.error = undefined;
@@ -17967,6 +18059,86 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         }
       }
     });
+    document.querySelector<HTMLTextAreaElement>("#pool-wg-input")?.addEventListener("input", (ev) => {
+      if (modal.kind === "proxy-pool") {
+        modal.wgDraft = (ev.currentTarget as HTMLTextAreaElement).value;
+        modal.wgError = undefined;
+      }
+    });
+    const importWireguardTexts = async (
+      cur: Extract<typeof modal, { kind: "proxy-pool" }>,
+      items: { name?: string; text: string }[]
+    ) => {
+      cur.wgImporting = true;
+      cur.wgError = undefined;
+      render();
+      const errors: string[] = [];
+      try {
+        for (const item of items) {
+          try {
+            const fetched = await invoke<SubscriptionNode[]>("fetch_subscription_nodes", {
+              source: item.text,
+            });
+            const wgNodes = fetched
+              .filter((n) => n.protocol.toLowerCase() === "wireguard")
+              .map((n) => ({
+                ...n,
+                name: item.name?.trim() ? item.name.trim() : n.name,
+                enabled: true,
+              }));
+            if (wgNodes.length === 0) {
+              errors.push(t("未能从配置中解析出 WireGuard 节点"));
+              continue;
+            }
+            if (modal === cur) {
+              const byId = new Map(cur.subNodes.map((n) => [n.id, n]));
+              for (const n of wgNodes) byId.set(n.id, n);
+              cur.subNodes = [...byId.values()];
+            }
+          } catch (err) {
+            errors.push(String(err));
+          }
+        }
+        if (modal === cur && errors.length > 0) {
+          cur.wgError = errors.join("；");
+        }
+      } finally {
+        if (modal === cur) {
+          cur.wgImporting = false;
+          render();
+        }
+      }
+    };
+    document.querySelector("#pool-wg-import-btn")?.addEventListener("click", () => {
+      const cur = modal;
+      if (cur.kind !== "proxy-pool" || cur.wgImporting || cur.saving || cur.testing) return;
+      const text = (cur.wgDraft ?? "").trim();
+      if (!text) {
+        cur.wgError = t("请先粘贴 WireGuard .conf 配置内容");
+        render();
+        return;
+      }
+      void importWireguardTexts(cur, [{ text }]).then(() => {
+        if (modal === cur && !cur.wgError) {
+          cur.wgDraft = "";
+          render();
+        }
+      });
+    });
+    document
+      .querySelector<HTMLInputElement>("#pool-wg-file-picker")
+      ?.addEventListener("change", async (ev) => {
+        const cur = modal;
+        const files = [...((ev.currentTarget as HTMLInputElement).files ?? [])];
+        if (cur.kind !== "proxy-pool" || files.length === 0) return;
+        const items = await Promise.all(
+          files.map(async (file) => ({
+            name: file.name.replace(/\.conf$/i, ""),
+            text: await file.text(),
+          }))
+        );
+        void importWireguardTexts(cur, items);
+      });
     document.querySelector("#pool-sub-select-matched-btn")?.addEventListener("click", () => {
       if (modal.kind !== "proxy-pool") return;
       const terms = modal.subFilterDraft
@@ -18120,7 +18292,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const cur = modal;
       if (cur.kind !== "proxy-pool" || cur.testing || cur.subFetching) return;
       const targetTab = cur.sourceTab;
-      if (targetTab === "sub") {
+      if (targetTab === "sub" || targetTab === "wg") {
         if (!cur.subNodes.some((n) => n.enabled)) {
           cur.subError = t("请先勾选至少 1 个订阅节点");
           render();
@@ -18140,17 +18312,18 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const targetProviderId = resolveProxyPoolTestProviderId(
         cur.selectedAccounts,
         provider.id,
-        targetTab === "sub",
+        targetTab !== "manual",
         state.providers
       );
       cur.testing = true;
       cur.error = undefined;
-      if (targetTab === "sub") {
+      if (targetTab !== "manual") {
         cur.subError = undefined;
+        cur.wgError = undefined;
       }
       render();
       try {
-        if (targetTab === "sub") {
+        if (targetTab !== "manual") {
           const res = await invoke<ProxyPoolNodeTestResult[]>("test_proxy_pool", {
             providerId: targetProviderId,
             rawProxies: [],
@@ -18186,7 +18359,9 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         }
       } catch (err) {
         if (modal === cur) {
-          if (targetTab === "sub") {
+          if (targetTab === "wg") {
+            cur.wgError = String(err);
+          } else if (targetTab === "sub") {
             cur.subError = String(err);
           } else {
             cur.error = String(err);
@@ -20395,6 +20570,132 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     return true;
   };
 
+  // AI team profile export/import (concept inspired by Muse4AI's portable
+  // employee profiles, MIT © 2026 Andrew Babo; original implementation here).
+  // Only shared context, skills and member roles travel — never cookies,
+  // tokens, passwords, account UUIDs or thread URLs. Import fills the draft
+  // only; the user reviews and presses Save, so nothing applies silently.
+  document.querySelector("#modal-team-profile-export-btn")?.addEventListener("click", () => {
+    if (modal.kind !== "group-knowledge" || modal.saving || !snapshot) return;
+    const snap = snapshot;
+    const payload = {
+      app: "suprlogs",
+      kind: "suprlogs-team-profile",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      note: "Team profile only: shared context, shared skills and member roles matched by name. No cookies, tokens, passwords, account UUIDs or thread URLs.",
+      groupName: modal.group.name,
+      sharedContext: modal.contextDraft.trim(),
+      sharedSkills: modal.skillsDraft.map((s) => ({
+        name: s.name,
+        description: s.description,
+        content: s.content,
+        enabled: s.enabled,
+      })),
+      memberRoles: modal.rolesDraft
+        .filter((r) => r.role.trim().length > 0)
+        .map((r) => ({
+          alias: resolveMemberMeta(snap, r.member).alias,
+          providerId: r.member.providerId,
+          role: r.role.trim(),
+        })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `suprlogs-team-${modal.group.name.replace(/[^\p{L}\p{N}_-]+/gu, "-") || "profile"}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    modal.profileMsg = t("团队档案已导出：{0} 个技能、{1} 个成员分工。", payload.sharedSkills.length, payload.memberRoles.length);
+    modal.error = undefined;
+    render();
+  });
+
+  document
+    .querySelector<HTMLInputElement>("#modal-team-profile-picker")
+    ?.addEventListener("change", async (ev) => {
+      const cur = modal;
+      const file = (ev.currentTarget as HTMLInputElement).files?.[0];
+      if (cur.kind !== "group-knowledge" || cur.saving || !file || !snapshot) return;
+      const snap = snapshot;
+      try {
+        const parsed: unknown = JSON.parse(await file.text());
+        const root = parsed as Record<string, unknown>;
+        if (!root || root.kind !== "suprlogs-team-profile") {
+          throw new Error(t("这不是 Suprlogs 团队档案 JSON"));
+        }
+        const str = (v: unknown, max: number): string =>
+          typeof v === "string" ? v.trim().slice(0, max) : "";
+        cur.contextDraft = str(root.sharedContext, 8000);
+        const rawSkills = Array.isArray(root.sharedSkills) ? root.sharedSkills : [];
+        cur.skillsDraft = rawSkills
+          .slice(0, 30)
+          .map((raw, idx) => {
+            const s = raw as Record<string, unknown>;
+            return {
+              id: `skill_${Date.now()}_import_${idx}`,
+              name: str(s.name, 48),
+              description: str(s.description, 120),
+              content: str(s.content, 2000),
+              enabled: s.enabled !== false,
+            };
+          })
+          .filter((s) => s.name && s.content);
+        const group =
+          snap.groupChats.find((g) => g.id === cur.group.id) ?? cur.group;
+        const members = group.members.map((m) => ({
+          key: m,
+          alias: resolveMemberMeta(snap, m).alias.trim().toLowerCase(),
+        }));
+        const rawRoles = Array.isArray(root.memberRoles) ? root.memberRoles : [];
+        let matched = 0;
+        let unmatched = 0;
+        const nextRoles: GroupMemberRole[] = [];
+        for (const raw of rawRoles.slice(0, 30)) {
+          const r = raw as Record<string, unknown>;
+          const alias = str(r.alias, 80).toLowerCase();
+          const role = str(r.role, 120);
+          if (!alias || !role) continue;
+          const hit =
+            members.find(
+              (m) => m.alias === alias && m.key.providerId === str(r.providerId, 40)
+            ) ?? members.find((m) => m.alias === alias);
+          if (hit && !nextRoles.some((x) => sameAccountKey(x.member, hit.key))) {
+            nextRoles.push({ member: hit.key, role, cueAgentUid: null });
+            matched += 1;
+          } else {
+            unmatched += 1;
+          }
+        }
+        cur.rolesDraft = nextRoles;
+        cur.editingSkillId = null;
+        cur.skillNameDraft = "";
+        cur.skillDescDraft = "";
+        cur.skillContentDraft = "";
+        cur.error = undefined;
+        cur.profileMsg = t(
+          "团队档案已载入草稿：{0} 个技能、{1} 个分工已匹配、{2} 个未匹配。检查后点保存配置才会生效。",
+          cur.skillsDraft.length,
+          matched,
+          unmatched
+        );
+      } catch (err) {
+        cur.profileMsg = undefined;
+        cur.error =
+          err instanceof SyntaxError
+            ? t("团队档案 JSON 格式无效")
+            : err instanceof Error
+              ? err.message
+              : String(err);
+      }
+      if (modal === cur) render();
+    });
+
   document.querySelectorAll<HTMLButtonElement>("[data-knowledge-tab]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       if (modal.kind !== "group-knowledge" || modal.saving) return;
@@ -20782,6 +21083,10 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     const cur = modal;
     if (cur.kind !== "brain" || cur.saving) return;
     const hasModelInput = Boolean(cur.baseUrlDraft.trim() || cur.modelDraft.trim());
+    if (hasModelInput && needsHttpWarningAck(cur)) {
+      rerenderPreservingScroll();
+      return;
+    }
     if (hasModelInput && (!cur.baseUrlDraft.trim() || !cur.modelDraft.trim())) {
       cur.tab = "model";
       cur.error = t("请填写完整的 Base URL 和模型名称");
@@ -21295,6 +21600,10 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#ext-agent-save-btn")?.addEventListener("click", async () => {
     if (modal.kind !== "external-agents" || modal.saving) return;
+    if (modal.formKind === "openai_api" && needsHttpWarningAck(modal)) {
+      render();
+      return;
+    }
     const currentModal = modal;
     currentModal.saving = true;
     currentModal.error = undefined;

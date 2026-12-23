@@ -119,6 +119,19 @@
       classify_top_level_url(&muse, &space_worker, false),
       NavigationDecision::AllowHttps
     );
+    // WhatsApp linking from inside a Muse account navigates to WhatsApp
+    // domains; denying them made the connect button silently do nothing.
+    for wa in [
+      "https://www.whatsapp.com/",
+      "https://web.whatsapp.com/",
+      "https://wa.me/",
+    ] {
+      assert_eq!(
+        classify_top_level_url(&muse, &Url::parse(wa).unwrap(), false),
+        NavigationDecision::AllowHttps,
+        "{wa}"
+      );
+    }
   }
 
   #[tokio::test]

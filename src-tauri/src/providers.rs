@@ -185,6 +185,8 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
         "fbcdn.net".to_string(),
         "instagram.com".to_string(),
         "cdninstagram.com".to_string(),
+        "whatsapp.com".to_string(),
+        "wa.me".to_string(),
         "fb.com".to_string(),
         "appleid.apple.com".to_string(),
         "idmsa.apple.com".to_string(),

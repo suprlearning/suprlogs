@@ -24,3 +24,8 @@ specific language governing permissions and limitations under the License.
 
 Suprlogs is an independent fork. It is not affiliated with, sponsored by, or
 endorsed by ldjx7 or any AI platform supported by the application.
+
+The portable AI team profile export/import feature was inspired by the
+employee-profile concept in Muse4AI (https://github.com/andrew-babo/muse4ai),
+MIT License, Copyright (c) 2026 Andrew Babo. No Muse4AI code was copied; the
+implementation in Suprlogs is original.

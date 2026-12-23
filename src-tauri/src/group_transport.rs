@@ -65,10 +65,10 @@ pub fn normalize_external_agent_input(
       };
       let parsed = Url::parse(&candidate).map_err(|_| "API Base URL 格式无效".to_string())?;
       let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
-      let is_local_http = parsed.scheme() == "http"
-        && matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]" | "::1");
-      if parsed.scheme() != "https" && !is_local_http {
-        return Err("API Base URL 仅支持 https:// 或本机 http://localhost".to_string());
+      // http:// selain localhost diizinkan (API jaringan rumah / VPS tanpa SSL);
+      // UI wajib menampilkan peringatan keamanan sebelum menyimpan.
+      if !matches!(parsed.scheme(), "https" | "http") {
+        return Err("API Base URL 仅支持 https:// 或 http://".to_string());
       }
       if host.is_empty() {
         return Err("API Base URL 缺少有效主机名".to_string());
@@ -1366,7 +1366,7 @@ mod tests {
       None,
       ExternalAgentKind::OpenaiApi,
       "BadApi",
-      "http://example.com/v1",
+      "ftp://example.com/v1",
       "sk-1",
       "gpt-4o",
       "",
@@ -1378,6 +1378,26 @@ mod tests {
       None,
     );
     assert!(bad_url.is_err());
+
+    // http:// non-localhost (LAN/VPS tanpa SSL) harus diterima; peringatan
+    // keamanan ditangani UI sebelum simpan.
+    let lan_http_ok = normalize_external_agent_input(
+      None,
+      ExternalAgentKind::OpenaiApi,
+      "LanApi",
+      "http://192.168.1.10:11434/v1",
+      "sk-1",
+      "qwen2.5",
+      "",
+      vec![],
+      None,
+      "custom",
+      false,
+      false,
+      None,
+    )
+    .expect("non-localhost http should succeed");
+    assert_eq!(lan_http_ok.base_url, "http://192.168.1.10:11434/v1");
 
     let local_ok = normalize_external_agent_input(
       None,

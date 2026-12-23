@@ -308,6 +308,12 @@ pub(crate) fn sanitize_singbox_outbound(ob: &mut serde_json::Map<String, Value>)
         ob.insert("tls".to_string(), Value::Object(tls));
       }
     }
+    "wireguard" => {
+      // Endpoint userspace saja: jangan pernah membuat interface sistem.
+      ob.remove("name");
+      ob.remove("listen_port");
+      ob.insert("system".to_string(), json!(false));
+    }
     _ => {}
   }
 }
@@ -781,6 +787,85 @@ fn convert_clash_proxy_to_node(obj: &Value) -> Option<SubscriptionNode> {
       }
       Some(make_node("http", name, server, port, Value::Object(out)))
     }
+    "wireguard" | "wg" => {
+      let private_key = obj
+        .get("private-key")
+        .or_else(|| obj.get("private_key"))
+        .and_then(val_as_str)?;
+      let public_key = obj
+        .get("public-key")
+        .or_else(|| obj.get("public_key"))
+        .and_then(val_as_str)?;
+      let mut address: Vec<String> = Vec::new();
+      for key in ["ip", "ipv6", "address"] {
+        if let Some(v) = obj.get(key) {
+          if let Some(arr) = v.as_array() {
+            address.extend(arr.iter().filter_map(val_as_str));
+          } else if let Some(one) = val_as_str(v) {
+            address.extend(
+              one
+                .split(',')
+                .map(str::trim)
+                .filter(|x| !x.is_empty())
+                .map(ToString::to_string),
+            );
+          }
+        }
+      }
+      if address.is_empty() {
+        return None;
+      }
+      let allowed_ips: Vec<String> = obj
+        .get("allowed-ips")
+        .and_then(|v| v.as_array())
+        .map(|arr| arr.iter().filter_map(val_as_str).collect())
+        .filter(|v: &Vec<String>| !v.is_empty())
+        .unwrap_or_else(|| vec!["0.0.0.0/0".to_string(), "::/0".to_string()]);
+      let mut peer = serde_json::Map::new();
+      peer.insert("address".to_string(), json!(server));
+      peer.insert("port".to_string(), json!(port));
+      peer.insert("public_key".to_string(), json!(public_key));
+      if let Some(psk) = obj
+        .get("pre-shared-key")
+        .or_else(|| obj.get("preshared-key"))
+        .and_then(val_as_str)
+      {
+        peer.insert("pre_shared_key".to_string(), json!(psk));
+      }
+      peer.insert("allowed_ips".to_string(), json!(allowed_ips));
+      if let Some(ka) = obj.get("keepalive").and_then(val_as_u16).filter(|k| *k > 0) {
+        peer.insert("persistent_keepalive_interval".to_string(), json!(ka));
+      }
+      let mut out = serde_json::Map::new();
+      out.insert("type".to_string(), json!("wireguard"));
+      out.insert("system".to_string(), json!(false));
+      out.insert("address".to_string(), json!(address));
+      out.insert("private_key".to_string(), json!(private_key));
+      if let Some(mtu) = obj.get("mtu").and_then(val_as_u16).filter(|m| *m >= 576) {
+        out.insert("mtu".to_string(), json!(mtu));
+      }
+      out.insert("peers".to_string(), json!([Value::Object(peer)]));
+      let dns: Vec<String> = obj
+        .get("dns")
+        .map(|v| match v {
+          Value::Array(arr) => arr.iter().filter_map(val_as_str).collect(),
+          _ => val_as_str(v)
+            .map(|one| {
+              one
+                .split(',')
+                .map(str::trim)
+                .filter(|x| !x.is_empty())
+                .map(ToString::to_string)
+                .collect()
+            })
+            .unwrap_or_default(),
+        })
+        .unwrap_or_default();
+      if !dns.is_empty() {
+        out.insert("dns_servers".to_string(), json!(dns));
+      }
+      Some(make_node("wireguard", name, server, port, Value::Object(out)))
+    }
     _ => None,
   }
 }
@@ -1128,6 +1213,170 @@ fn push_unique_node(
   }
 }
 
+pub(crate) fn is_wireguard_node(node: &SubscriptionNode) -> bool {
+  node.protocol.eq_ignore_ascii_case("wireguard")
+    || node
+      .outbound
+      .get("type")
+      .and_then(|v| v.as_str())
+      .is_some_and(|t| t.eq_ignore_ascii_case("wireguard"))
+}
+
+fn split_csv_list(raw: &str) -> Vec<String> {
+  raw
+    .split(',')
+    .map(str::trim)
+    .filter(|s| !s.is_empty())
+    .map(ToString::to_string)
+    .collect()
+}
+
+fn valid_wireguard_key(raw: &str) -> bool {
+  base64::engine::general_purpose::STANDARD
+    .decode(raw.trim().as_bytes())
+    .is_ok_and(|bytes| bytes.len() == 32)
+}
+
+/// Parse satu file konfigurasi WireGuard (.conf) generik — misalnya hasil
+/// unduhan manual setup Surfshark/Proton/Mullvad — menjadi node pool.
+/// Node disimpan di struktur SubscriptionNode yang sama; field `outbound`
+/// berisi JSON endpoint sing-box (type=wireguard) plus `dns_servers`
+/// (field internal Suprlogs, dibuang saat emit endpoint).
+pub fn parse_wireguard_conf(raw: &str) -> Result<SubscriptionNode, String> {
+  let mut section = String::new();
+  let mut private_key: Option<String> = None;
+  let mut address: Vec<String> = Vec::new();
+  let mut dns_servers: Vec<String> = Vec::new();
+  let mut mtu: Option<u16> = None;
+  let mut peers: Vec<serde_json::Map<String, Value>> = Vec::new();
+  let mut first_server: Option<(String, u16)> = None;
+
+  for line in raw.lines() {
+    let line = line.trim();
+    if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+      continue;
+    }
+    if line.starts_with('[') && line.ends_with(']') {
+      section = line[1..line.len() - 1].trim().to_ascii_lowercase();
+      if section == "peer" {
+        peers.push(serde_json::Map::new());
+      }
+      continue;
+    }
+    let Some((key, value)) = line.split_once('=') else {
+      continue;
+    };
+    let key = key.trim().to_ascii_lowercase();
+    let value = value.trim().to_string();
+    match (section.as_str(), key.as_str()) {
+      ("interface", "privatekey") => private_key = Some(value),
+      ("interface", "address") => address.extend(split_csv_list(&value)),
+      ("interface", "dns") => dns_servers.extend(split_csv_list(&value)),
+      ("interface", "mtu") => mtu = value.parse::<u16>().ok().filter(|m| *m >= 576),
+      ("peer", _) => {
+        let Some(peer) = peers.last_mut() else {
+          continue;
+        };
+        match key.as_str() {
+          "publickey" => {
+            peer.insert("public_key".to_string(), json!(value));
+          }
+          "presharedkey" => {
+            peer.insert("pre_shared_key".to_string(), json!(value));
+          }
+          "allowedips" => {
+            peer.insert("allowed_ips".to_string(), json!(split_csv_list(&value)));
+          }
+          "persistentkeepalive" => {
+            if let Ok(ka) = value.parse::<u16>() {
+              if ka > 0 {
+                peer.insert("persistent_keepalive_interval".to_string(), json!(ka));
+              }
+            }
+          }
+          "endpoint" => {
+            let (host, port) = if let Some(rest) = value.strip_prefix('[') {
+              // [IPv6]:port
+              let Some((h, p)) = rest.split_once("]:") else {
+                return Err("WireGuard 配置 Endpoint 格式无效".to_string());
+              };
+              (h.to_string(), p.trim().parse::<u16>().ok())
+            } else {
+              match value.rsplit_once(':') {
+                Some((h, p)) => (h.trim().to_string(), p.trim().parse::<u16>().ok()),
+                None => (value.clone(), None),
+              }
+            };
+            let Some(port) = port.filter(|p| *p > 0) else {
+              return Err("WireGuard 配置 Endpoint 缺少有效端口".to_string());
+            };
+            if host.is_empty() {
+              return Err("WireGuard 配置 Endpoint 缺少主机名".to_string());
+            }
+            if first_server.is_none() {
+              first_server = Some((host.clone(), port));
+            }
+            peer.insert("address".to_string(), json!(host));
+            peer.insert("port".to_string(), json!(port));
+          }
+          _ => {}
+        }
+      }
+      _ => {}
+    }
+  }
+
+  let private_key = private_key
+    .filter(|k| valid_wireguard_key(k))
+    .ok_or_else(|| "WireGuard 配置缺少有效的 PrivateKey".to_string())?;
+  if address.is_empty() {
+    return Err("WireGuard 配置缺少 Interface Address".to_string());
+  }
+  if peers.is_empty() {
+    return Err("WireGuard 配置缺少 Peer 段".to_string());
+  }
+  for peer in &mut peers {
+    let public_ok = peer
+      .get("public_key")
+      .and_then(|v| v.as_str())
+      .is_some_and(valid_wireguard_key);
+    if !public_ok {
+      return Err("WireGuard 配置缺少有效的 Peer PublicKey".to_string());
+    }
+    if peer.get("address").is_none() || peer.get("port").is_none() {
+      return Err("WireGuard 配置缺少 Peer Endpoint".to_string());
+    }
+    peer
+      .entry("allowed_ips".to_string())
+      .or_insert_with(|| json!(["0.0.0.0/0", "::/0"]));
+  }
+  let (server, port) = first_server
+    .ok_or_else(|| "WireGuard 配置缺少 Peer Endpoint".to_string())?;
+
+  let mut out = serde_json::Map::new();
+  out.insert("type".to_string(), json!("wireguard"));
+  out.insert("system".to_string(), json!(false));
+  out.insert("address".to_string(), json!(address));
+  out.insert("private_key".to_string(), json!(private_key));
+  if let Some(m) = mtu {
+    out.insert("mtu".to_string(), json!(m));
+  }
+  out.insert(
+    "peers".to_string(),
+    Value::Array(peers.into_iter().map(Value::Object).collect()),
+  );
+  if !dns_servers.is_empty() {
+    out.insert("dns_servers".to_string(), json!(dns_servers));
+  }
+  let name = format!("WireGuard {server}");
+  Ok(make_node("wireguard", name, server, port, Value::Object(out)))
+}
+
+fn looks_like_wireguard_conf(raw: &str) -> bool {
+  let lower = raw.to_ascii_lowercase();
+  lower.contains("[interface]") && lower.contains("privatekey")
+}
+
 pub fn parse_subscription_content(raw: &str) -> Result<Vec<SubscriptionNode>, String> {
   let trimmed = raw.trim();
   if trimmed.is_empty() {
@@ -1136,6 +1385,10 @@ pub fn parse_subscription_content(raw: &str) -> Result<Vec<SubscriptionNode>, St
 
   let mut nodes = Vec::new();
   let mut seen_ids = HashSet::new();
+
+  if looks_like_wireguard_conf(trimmed) {
+    return Ok(vec![parse_wireguard_conf(trimmed)?]);
+  }
 
   if trimmed.starts_with('{') {
     if let Ok(json_val) = serde_json::from_str::<Value>(trimmed) {
@@ -1179,6 +1432,56 @@ pub fn parse_subscription_content(raw: &str) -> Result<Vec<SubscriptionNode>, St
             &mut nodes,
             &mut seen_ids,
             make_node(proto_label, name, server, port, Value::Object(cleaned)),
+          );
+        }
+        if !nodes.is_empty() {
+          return Ok(nodes);
+        }
+      }
+      // sing-box JSON: endpoint WireGuard di "endpoints", bukan "outbounds".
+      if let Some(endpoints) = json_val.get("endpoints").and_then(|v| v.as_array()) {
+        for ep in endpoints {
+          let is_wg = ep
+            .get("type")
+            .and_then(val_as_str)
+            .is_some_and(|t| t.eq_ignore_ascii_case("wireguard"));
+          if !is_wg {
+            continue;
+          }
+          let peer0 = ep
+            .get("peers")
+            .and_then(|v| v.as_array())
+            .and_then(|arr| arr.first());
+          let Some(server) = peer0.and_then(|p| p.get("address")).and_then(val_as_str) else {
+            continue;
+          };
+          let Some(port) = peer0
+            .and_then(|p| p.get("port"))
+            .and_then(val_as_u16)
+            .filter(|p| *p > 0)
+          else {
+            continue;
+          };
+          if ep.get("private_key").and_then(val_as_str).is_none()
+            || ep.get("address").is_none()
+          {
+            continue;
+          }
+          let name = ep
+            .get("tag")
+            .and_then(val_as_str)
+            .unwrap_or_else(|| format!("WireGuard {server}"));
+          let mut cleaned = match ep.clone() {
+            Value::Object(map) => map,
+            _ => continue,
+          };
+          cleaned.remove("tag");
+          cleaned.remove("detour");
+          sanitize_singbox_outbound(&mut cleaned);
+          push_unique_node(
+            &mut nodes,
+            &mut seen_ids,
+            make_node("wireguard", name, server, port, Value::Object(cleaned)),
           );
         }
         if !nodes.is_empty() {
@@ -1240,7 +1543,7 @@ pub fn parse_subscription_content(raw: &str) -> Result<Vec<SubscriptionNode>, St
   }
 
   if nodes.is_empty() {
-    return Err("未能从订阅内容中解析出支持的节点（支持 Clash YAML / Base64 URI / sing-box JSON）".to_string());
+    return Err("未能从订阅内容中解析出支持的节点（支持 Clash YAML / Base64 URI / sing-box JSON / WireGuard .conf）".to_string());
   }
   Ok(nodes)
 }
@@ -1774,7 +2077,12 @@ pub fn resolve_relay_outbound(
     let pref = relay.node_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
 
     if let Some(pref_id) = pref {
-      if let Some(node) = pool.subscription_nodes.iter().find(|n| n.enabled && n.id == pref_id) {
+      // Node WireGuard adalah endpoint, tidak bisa jadi relay outbound.
+      if let Some(node) = pool
+        .subscription_nodes
+        .iter()
+        .find(|n| n.enabled && n.id == pref_id && !is_wireguard_node(n))
+      {
         return Some(RelayOutboundSpec {
           outbound: node.outbound.clone(),
           bypass_tun: bypass,
@@ -1792,7 +2100,11 @@ pub fn resolve_relay_outbound(
       }
     }
 
-    if let Some(node) = pool.subscription_nodes.iter().find(|n| n.enabled) {
+    if let Some(node) = pool
+      .subscription_nodes
+      .iter()
+      .find(|n| n.enabled && !is_wireguard_node(n))
+    {
       return Some(RelayOutboundSpec {
         outbound: node.outbound.clone(),
         bypass_tun: bypass,
@@ -1844,6 +2156,75 @@ fn apply_outbound_domain_resolver(
     .or_insert_with(|| json!({ "server": dns_tag, "strategy": strategy }));
 }
 
+/// Ubah node WireGuard tersimpan menjadi endpoint sing-box siap emit.
+/// Mengembalikan (endpoint, daftar DNS dari config) — DNS dipakai builder
+/// untuk membuat DNS server ber-detour ke endpoint ini (DNS dalam tunnel).
+#[cfg(any(desktop, mobile, test))]
+fn wireguard_endpoint_value(
+  node: &SubscriptionNode,
+  tag: &str,
+  dns_tag: &str,
+  domain_strategy: &str,
+  bypass_iface: Option<&str>,
+) -> (Value, Vec<String>) {
+  let mut ep = match node.outbound.clone() {
+    Value::Object(map) => map,
+    _ => serde_json::Map::new(),
+  };
+  let dns_servers: Vec<String> = ep
+    .remove("dns_servers")
+    .and_then(|v| v.as_array().cloned())
+    .map(|arr| arr.iter().filter_map(val_as_str).collect())
+    .unwrap_or_default();
+  ep.remove("detour");
+  sanitize_singbox_outbound(&mut ep);
+  ep.insert("type".to_string(), json!("wireguard"));
+  ep.insert("tag".to_string(), json!(tag));
+  apply_outbound_domain_resolver(&mut ep, dns_tag, domain_strategy);
+  if let Some(iface) = bypass_iface {
+    ep.insert("bind_interface".to_string(), json!(iface));
+  }
+  (Value::Object(ep), dns_servers)
+}
+
+/// Sisipkan DNS server dalam-tunnel untuk node WireGuard ke blok DNS:
+/// query dari inbound akun tersebut dijawab server DNS config WireGuard
+/// lewat endpoint-nya, bukan DNS direct (anti bocor DNS).
+#[cfg(any(desktop, mobile, test))]
+fn inject_wireguard_dns(
+  root: &mut Value,
+  wg_dns: &[(String, String, String)], // (in_tag, dns_server, endpoint_tag)
+) {
+  if wg_dns.is_empty() {
+    return;
+  }
+  let Some(dns) = root.get_mut("dns").and_then(|v| v.as_object_mut()) else {
+    return;
+  };
+  let servers = dns
+    .entry("servers".to_string())
+    .or_insert_with(|| json!([]));
+  if let Some(arr) = servers.as_array_mut() {
+    for (idx, (_in_tag, server, ep_tag)) in wg_dns.iter().enumerate() {
+      arr.push(json!({
+        "type": "udp",
+        "tag": format!("wg_dns_{idx}"),
+        "server": server,
+        "detour": ep_tag,
+      }));
+    }
+  }
+  let rules = dns.entry("rules".to_string()).or_insert_with(|| json!([]));
+  if let Some(arr) = rules.as_array_mut() {
+    for (idx, (in_tag, _server, _ep_tag)) in wg_dns.iter().enumerate() {
+      arr.push(json!({
+        "inbound": [in_tag],
+        "server": format!("wg_dns_{idx}"),
+      }));
+    }
+  }
+}
+
 #[cfg(any(desktop, mobile, test))]
 pub fn build_singbox_config_full(
   entries: &[(u16, &SubscriptionNode, bool)],
@@ -1858,6 +2239,8 @@ pub fn build_singbox_config_full(
   let dns_tag = if ipv4_route { "direct_dns" } else { "direct_dns_v6" };
   let mut inbounds = Vec::with_capacity(entries.len() + chained.len() + 1);
   let mut outbounds = Vec::with_capacity(entries.len() + chained.len() + 3);
+  let mut endpoints: Vec<Value> = Vec::new();
+  let mut wg_dns: Vec<(String, String, String)> = Vec::new();
   let mut rules = Vec::with_capacity(entries.len() + chained.len() + 1);
   let mut any_bypass = false;
 
@@ -1870,20 +2253,35 @@ pub fn build_singbox_config_full(
       "listen": "127.0.0.1",
       "listen_port": port,
     }));
-    let mut ob = match node.outbound.clone() {
-      Value::Object(map) => map,
-      _ => serde_json::Map::new(),
-    };
-    sanitize_singbox_outbound(&mut ob);
-    ob.insert("tag".to_string(), json!(out_tag));
-    apply_outbound_domain_resolver(&mut ob, dns_tag, domain_strategy);
-    if *bypass_tun {
-      if let Some(iface) = bypass_iface {
-        ob.insert("bind_interface".to_string(), json!(iface));
+    if is_wireguard_node(node) {
+      // WireGuard adalah endpoint sing-box, bukan outbound; route rule
+      // inbound lokal -> tag endpoint tetap sama seperti node lain.
+      let iface = if *bypass_tun { bypass_iface } else { None };
+      if iface.is_some() {
         any_bypass = true;
       }
+      let (ep, dns_servers) =
+        wireguard_endpoint_value(node, &out_tag, dns_tag, domain_strategy, iface);
+      endpoints.push(ep);
+      if let Some(first_dns) = dns_servers.first() {
+        wg_dns.push((in_tag.clone(), first_dns.clone(), out_tag.clone()));
+      }
+    } else {
+      let mut ob = match node.outbound.clone() {
+        Value::Object(map) => map,
+        _ => serde_json::Map::new(),
+      };
+      sanitize_singbox_outbound(&mut ob);
+      ob.insert("tag".to_string(), json!(out_tag));
+      apply_outbound_domain_resolver(&mut ob, dns_tag, domain_strategy);
+      if *bypass_tun {
+        if let Some(iface) = bypass_iface {
+          ob.insert("bind_interface".to_string(), json!(iface));
+          any_bypass = true;
+        }
+      }
+      outbounds.push(Value::Object(ob));
     }
-    outbounds.push(Value::Object(ob));
     rules.push(json!({
       "inbound": [in_tag],
       "outbound": out_tag,
@@ -1976,7 +2374,11 @@ pub fn build_singbox_config_full(
     } else {
       obj.insert("dns".to_string(), build_direct_dns_block(enable_ipv6, ipv4_route));
     }
+    if !endpoints.is_empty() {
+      obj.insert("endpoints".to_string(), Value::Array(endpoints));
+    }
   }
+  inject_wireguard_dns(&mut root, &wg_dns);
   root
 }
 
@@ -1992,8 +2394,16 @@ pub fn build_singbox_test_config(
   let dns_tag = if ipv4_route { "direct_dns" } else { "direct_dns_v6" };
   let default_resolver = json!({ "server": dns_tag, "strategy": domain_strategy });
   let mut outbounds = Vec::with_capacity(nodes.len() + 2);
+  let mut endpoints: Vec<Value> = Vec::new();
   for (idx, node) in nodes.iter().enumerate() {
     let out_tag = format!("out_{idx}");
+    if is_wireguard_node(node) {
+      // Probe delay/exit-IP yang sama bekerja ke tag endpoint ini.
+      let (ep, _dns_servers) =
+        wireguard_endpoint_value(node, &out_tag, dns_tag, domain_strategy, bypass_iface);
+      endpoints.push(ep);
+      continue;
+    }
     let mut ob = match node.outbound.clone() {
       Value::Object(map) => map,
       _ => serde_json::Map::new(),
@@ -2048,6 +2458,9 @@ pub fn build_singbox_test_config(
       obj.insert("dns".to_string(), build_bypass_dns_block(enable_ipv6, ipv4_route));
     } else {
       obj.insert("dns".to_string(), build_direct_dns_block(enable_ipv6, ipv4_route));
+    }
+    if !endpoints.is_empty() {
+      obj.insert("endpoints".to_string(), Value::Array(endpoints));
     }
   }
   root
@@ -2287,6 +2700,10 @@ mod desktop_runtime {
     let mut cfg = build_singbox_config_full(&entries, None, None, &[], bypass_iface, enable_ipv6);
     cfg["inbounds"] = json!([]);
     cfg["route"]["rules"] = json!([]);
+    // DNS rule WireGuard menunjuk inbound yang baru dihapus di atas.
+    if let Some(dns) = cfg.get_mut("dns").and_then(|v| v.as_object_mut()) {
+      dns.remove("rules");
+    }
     let seq = CONFIG_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp_path = dir.join(format!("sing-box-check-{seq}.json"));
     let bytes = serde_json::to_vec(&cfg).map_err(|e| format!("序列化校验配置失败: {e}"))?;
@@ -3349,6 +3766,98 @@ default            192.168.1.1        UGScIg                en0
         .unwrap();
       let _ = std::fs::remove_file(&tmp);
       assert!(status.success(), "sing-box check failed for 2-hop chain config");
+    }
+  }
+
+  fn fake_wg_key(byte: u8) -> String {
+    base64::engine::general_purpose::STANDARD.encode([byte; 32])
+  }
+
+  fn sample_wireguard_conf() -> String {
+    format!(
+      "[Interface]\nPrivateKey = {}\nAddress = 10.14.0.2/32, fd00::2/128\nDNS = 10.14.0.1, 1.1.1.1\nMTU = 1280\n\n[Peer]\nPublicKey = {}\nPresharedKey = {}\nEndpoint = sg.example.com:51820\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 25\n",
+      fake_wg_key(7),
+      fake_wg_key(9),
+      fake_wg_key(11)
+    )
+  }
+
+  #[test]
+  fn parse_wireguard_conf_builds_endpoint_node() {
+    let node = parse_wireguard_conf(&sample_wireguard_conf()).unwrap();
+    assert_eq!(node.protocol, "wireguard");
+    assert_eq!(node.server, "sg.example.com");
+    assert_eq!(node.port, 51820);
+    assert_eq!(node.outbound["type"], json!("wireguard"));
+    assert_eq!(node.outbound["system"], json!(false));
+    assert_eq!(node.outbound["mtu"], json!(1280));
+    assert_eq!(
+      node.outbound["address"],
+      json!(["10.14.0.2/32", "fd00::2/128"])
+    );
+    assert_eq!(node.outbound["dns_servers"], json!(["10.14.0.1", "1.1.1.1"]));
+    let peer = &node.outbound["peers"][0];
+    assert_eq!(peer["address"], json!("sg.example.com"));
+    assert_eq!(peer["port"], json!(51820));
+    assert_eq!(peer["allowed_ips"], json!(["0.0.0.0/0", "::/0"]));
+    assert_eq!(peer["persistent_keepalive_interval"], json!(25));
+    assert!(peer.get("pre_shared_key").is_some());
+
+    // Jalur yang sama dipakai UI (fetch_subscription_nodes -> parse ini).
+    let nodes = parse_subscription_content(&sample_wireguard_conf()).unwrap();
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(nodes[0].protocol, "wireguard");
+
+    // Config tidak valid harus ditolak, bukan diam-diam jadi node rusak.
+    assert!(parse_wireguard_conf("[Interface]\nAddress = 10.0.0.2/32\n").is_err());
+    assert!(parse_wireguard_conf(&format!(
+      "[Interface]\nPrivateKey = bukan-kunci\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = {}\nEndpoint = x.example.com:51820\n",
+      fake_wg_key(9)
+    ))
+    .is_err());
+  }
+
+  #[test]
+  fn build_singbox_config_emits_wireguard_endpoint_and_tunnel_dns() {
+    let node = parse_wireguard_conf(&sample_wireguard_conf()).unwrap();
+    let cfg = build_singbox_config(&[(18080, &node, false)], None);
+    // Endpoint, bukan outbound; dns_servers internal tidak bocor ke config.
+    assert_eq!(cfg["endpoints"].as_array().unwrap().len(), 1);
+    let ep = &cfg["endpoints"][0];
+    assert_eq!(ep["type"], json!("wireguard"));
+    assert_eq!(ep["tag"], json!("out_0"));
+    assert_eq!(ep["system"], json!(false));
+    assert!(ep.get("dns_servers").is_none());
+    assert_eq!(cfg["outbounds"].as_array().unwrap().len(), 1); // direct saja
+    assert_eq!(cfg["route"]["rules"][0]["inbound"], json!(["in_0"]));
+    assert_eq!(cfg["route"]["rules"][0]["outbound"], json!("out_0"));
+    // DNS dalam tunnel: server dari config, detour ke endpoint, rule inbound.
+    let dns_servers = cfg["dns"]["servers"].as_array().unwrap();
+    let wg_dns = dns_servers
+      .iter()
+      .find(|s| s["tag"] == json!("wg_dns_0"))
+      .expect("wg dns server");
+    assert_eq!(wg_dns["server"], json!("10.14.0.1"));
+    assert_eq!(wg_dns["detour"], json!("out_0"));
+    assert_eq!(cfg["dns"]["rules"][0]["inbound"], json!(["in_0"]));
+    assert_eq!(cfg["dns"]["rules"][0]["server"], json!("wg_dns_0"));
+
+    // Config test/probe juga emit endpoint dengan tag yang sama.
+    let test_cfg = build_singbox_test_config(&[&node], 19090, None, false);
+    assert_eq!(test_cfg["endpoints"].as_array().unwrap().len(), 1);
+    assert_eq!(test_cfg["endpoints"][0]["tag"], json!("out_0"));
+
+    if let Ok(bin) = desktop_runtime::resolve_singbox_binary() {
+      let tmp = std::env::temp_dir().join(format!("singbox-wg-{}.json", uuid::Uuid::new_v4()));
+      std::fs::write(&tmp, serde_json::to_vec_pretty(&cfg).unwrap()).unwrap();
+      let status = std::process::Command::new(&bin)
+        .arg("check")
+        .arg("-c")
+        .arg(&tmp)
+        .status()
+        .unwrap();
+      let _ = std::fs::remove_file(&tmp);
+      assert!(status.success(), "sing-box check failed for wireguard config");
     }
   }
 }
