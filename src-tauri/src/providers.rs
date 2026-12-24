@@ -31,6 +31,10 @@ impl ProviderId {
     Self("gemini".to_string())
   }
 
+  pub fn facebook() -> Self {
+    Self("facebook".to_string())
+  }
+
   pub fn api() -> Self {
     Self("api".to_string())
   }
@@ -67,6 +71,10 @@ impl ProviderId {
     self.0 == "gemini"
   }
 
+  pub fn is_facebook(&self) -> bool {
+    self.0 == "facebook"
+  }
+
   pub fn is_api(&self) -> bool {
     self.0 == "api"
   }
@@ -83,7 +91,7 @@ impl ProviderId {
   pub fn is_builtin(&self) -> bool {
     matches!(
       self.as_str(),
-      "muse" | "hark" | "cue" | "xiaodou" | "dot" | "gemini" | "instinct" | "grok"
+      "muse" | "hark" | "cue" | "xiaodou" | "dot" | "gemini" | "instinct" | "grok" | "facebook"
     )
   }
 
@@ -211,6 +219,26 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
       &[
         "x.com", "twitter.com", "grok.com", "x.ai", "cursor.com", "accounts.google.com",
         "appleid.apple.com", "idmsa.apple.com", "github.com",
+      ],
+    ),
+    // Suprlogs: Facebook sebagai provider web bawaan (isolasi cookie per akun,
+    // sama seperti Instinct/Grok). Host dibatasi ke domain Meta saja;
+    // accounts.google.com sengaja tidak dimasukkan (login Google diarahkan
+    // keluar oleh classify_top_level_url sebagai ExternalGoogleOAuth).
+    builtin_web_provider(
+      "facebook",
+      "Facebook",
+      "https://www.facebook.com/",
+      &[
+        "facebook.com",
+        "meta.com",
+        "fbcdn.net",
+        "fbsbx.com",
+        "fb.com",
+        "instagram.com",
+        "cdninstagram.com",
+        "whatsapp.com",
+        "wa.me",
       ],
     ),
     ProviderSpec {
@@ -538,4 +566,71 @@ pub fn is_verified_callback_origin(spec: &ProviderSpec, url: &Url) -> bool {
     .callback_origins
     .iter()
     .any(|allowed| allowed.eq_ignore_ascii_case(&origin))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn facebook_provider_is_builtin_and_resolvable() {
+    let id = ProviderId::parse("facebook").expect("facebook harus diterima ProviderId::parse");
+    assert!(id.is_builtin());
+    assert!(id.is_facebook());
+    assert!(!id.is_custom());
+
+    let spec = resolve_provider(&id).expect("facebook harus ada di builtin_provider_specs");
+    assert_eq!(spec.info.name, "Facebook");
+    assert_eq!(spec.info.entry_url, "https://www.facebook.com/");
+    assert!(!spec.info.is_custom);
+    for host in [
+      "facebook.com",
+      "meta.com",
+      "fbcdn.net",
+      "fbsbx.com",
+      "fb.com",
+      "instagram.com",
+      "cdninstagram.com",
+      "whatsapp.com",
+      "wa.me",
+    ] {
+      assert!(
+        spec.allowed_hosts.iter().any(|h| h == host),
+        "host {host} harus diizinkan untuk provider facebook"
+      );
+    }
+    assert!(
+      !spec.allowed_hosts.iter().any(|h| h == "accounts.google.com"),
+      "accounts.google.com sengaja tidak diizinkan di dalam WebView facebook"
+    );
+  }
+
+  #[test]
+  fn facebook_navigation_allows_meta_hosts_only() {
+    let spec = resolve_provider(&ProviderId::facebook()).expect("spec facebook");
+    for url in [
+      "https://www.facebook.com/",
+      "https://m.facebook.com/login",
+      "https://business.facebook.com/",
+      "https://scontent.xx.fbcdn.net/v/photo.jpg",
+      "https://www.instagram.com/accounts/login/",
+    ] {
+      let parsed = Url::parse(url).expect("url valid");
+      assert_eq!(
+        classify_top_level_url(&spec, &parsed, false),
+        NavigationDecision::AllowHttps,
+        "{url} harus diizinkan"
+      );
+    }
+    let evil = Url::parse("https://facebook.com.evil.example/").expect("url valid");
+    assert_eq!(
+      classify_top_level_url(&spec, &evil, false),
+      NavigationDecision::Deny
+    );
+    let google = Url::parse("https://accounts.google.com/signin").expect("url valid");
+    assert_eq!(
+      classify_top_level_url(&spec, &google, false),
+      NavigationDecision::ExternalGoogleOAuth
+    );
+  }
 }

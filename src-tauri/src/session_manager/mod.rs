@@ -182,7 +182,6 @@ pub struct AccountProxyHealthResult {
   pub route_label: Option<String>,
 }
 
-#[cfg(desktop)]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadNoticeEvent {
@@ -190,6 +189,10 @@ pub struct DownloadNoticeEvent {
   pub filename: String,
   pub status: &'static str,
   pub error: Option<String>,
+  /// Progres unduhan Android (0-100); status tetap "started" selama berjalan
+  /// agar cocok dengan union status di frontend.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub percent: Option<u8>,
 }
 
 #[cfg(desktop)]
@@ -429,6 +432,7 @@ struct InnerState {
   xiaodou_sms_pre_cookies: HashMap<String, Vec<platform::ImportedCookieSpec>>,
   notice: Option<String>,
   modal_active: bool,
+  split_chat_keys: Vec<AccountKey>,
   #[cfg_attr(not(desktop), allow(dead_code))]
   desktop_drawer_open: bool,
   #[cfg_attr(not(desktop), allow(dead_code))]
@@ -1123,6 +1127,7 @@ impl SessionManager {
         xiaodou_sms_pre_cookies: HashMap::new(),
         notice: loaded.startup_notice,
         modal_active: false,
+        split_chat_keys: Vec::new(),
         desktop_drawer_open: false,
         desktop_left_pane_width: LEFT_PANE_WIDTH,
         desktop_top_offset: DESKTOP_WEBVIEW_TOP_OFFSET,
@@ -3435,6 +3440,33 @@ impl SessionManager {
       });
     }
 
+    // Suprlogs 0.8.7: split chat PC — grid webview akun berdampingan.
+    if !locked.split_chat_keys.is_empty() && !locked.modal_active && right_phys > 1 && wv_height_phys > 1 {
+      let n = locked.split_chat_keys.len().min(4);
+      let cols = if n <= 1 { 1 } else { 2 };
+      let rows = (n + cols - 1) / cols;
+      let cell_w = right_phys / cols as u32;
+      let cell_h = wv_height_phys / rows as u32;
+      for entry in locked.warm_pool.values() {
+        if let Some(pos) = locked.split_chat_keys.iter().take(4).position(|k| k == &entry.account_key) {
+          if let Some(wv) = app.get_webview(&entry.webview_label) {
+            let cx = left_phys + (pos as u32 % cols as u32) * cell_w;
+            let cy = top_phys + (pos as u32 / cols as u32) * cell_h;
+            let _ = wv.set_bounds(tauri::Rect {
+              position: tauri::PhysicalPosition::new(cx as i32, cy as i32).into(),
+              size: tauri::PhysicalSize::new(cell_w, cell_h).into(),
+            });
+            let _ = wv.show();
+            platform::raise_desktop_webview_to_front(&wv);
+            Self::set_right_webview_input_frozen(&wv, false);
+          }
+        } else if let Some(wv) = app.get_webview(&entry.webview_label) {
+          let _ = wv.hide();
+        }
+      }
+      return;
+    }
+
     for entry in locked.warm_pool.values() {
       let keep_visible = Some(&entry.webview_label) == active_committed_label.as_ref()
         || (stage_loading_behind && Some(&entry.webview_label) == active_loading_label.as_ref());
@@ -3527,6 +3559,27 @@ impl SessionManager {
   pub async fn recompute_desktop_bounds(&self, app: &AppHandle) {
     let locked = self.inner.lock().await;
     Self::apply_desktop_layout_locked(app, &locked);
+  }
+
+  pub async fn set_split_chat(&self, app: &AppHandle, keys: Vec<AccountKey>) {
+    let mut locked = self.inner.lock().await;
+    locked.split_chat_keys = keys.into_iter().take(4).collect();
+    #[cfg(desktop)]
+    Self::apply_desktop_layout_locked(app, &locked);
+  }
+
+  pub async fn reload_split_chat(&self, app: &AppHandle) {
+    let labels: Vec<String> = {
+      let locked = self.inner.lock().await;
+      locked.split_chat_keys.iter()
+        .filter_map(|k| locked.warm_pool.get(k).map(|e| e.webview_label.clone()))
+        .collect()
+    };
+    for label in labels {
+      if let Some(wv) = app.get_webview(&label) {
+        let _ = wv.eval("location.reload()");
+      }
+    }
   }
 
   pub(super) async fn run_gemini_keepalive_tick(self: &Arc<Self>, app: &AppHandle) {

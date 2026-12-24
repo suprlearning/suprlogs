@@ -114,6 +114,30 @@ pub enum MobileSessionEvent {
     switch_seq: u64,
     view_instance_id: u64,
   },
+  /// Balasan web selesai dibuat di sesi Android (watcher aktivitas di
+  /// AccountWebActivity); diteruskan ke notify_ai_reply yang sama dengan desktop.
+  #[serde(rename_all = "camelCase")]
+  WebReplyDetected {
+    provider_id: String,
+    uuid: String,
+    switch_seq: u64,
+    view_instance_id: u64,
+    #[serde(default)]
+    snippet: String,
+  },
+  /// Status unduhan Android (started/completed/failed; progres memakai
+  /// status "started" + percent agar sesuai DownloadNoticeEvent frontend).
+  /// Sengaja tanpa switch_seq: unduhan tidak terikat sesi yang sedang aktif.
+  #[serde(rename_all = "camelCase")]
+  DownloadNotice {
+    download_id: u64,
+    filename: String,
+    status: String,
+    #[serde(default)]
+    error: Option<String>,
+    #[serde(default)]
+    percent: Option<u8>,
+  },
   #[serde(rename_all = "camelCase")]
   DesktopActionRequested {
     switch_seq: u64,

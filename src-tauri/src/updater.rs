@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::AppHandle;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 use tauri::Emitter;
 use url::Url;
 
@@ -250,13 +250,29 @@ fn select_github_asset<'a>(assets: &'a [GithubAsset], platform: &str) -> Option<
           .iter()
           .find(|a| a.name.to_ascii_lowercase().ends_with(".exe"))
       }),
+    // Sejak 0.8.7 release juga memuat APK split arm64
+    // (suprlogs-android-arm64-release.apk). Updater in-app tidak tahu ABI
+    // perangkat dari sini, jadi selalu pilih universal; arm64 hanya untuk
+    // unduhan manual. Jangan sampai find("-release.apk") mengambil arm64
+    // untuk perangkat 32-bit.
     "android" => assets
       .iter()
-      .find(|a| a.name.to_ascii_lowercase().ends_with("-release.apk"))
+      .find(|a| {
+        a.name
+          .to_ascii_lowercase()
+          .ends_with("universal-release.apk")
+      })
       .or_else(|| {
-        assets
-          .iter()
-          .find(|a| a.name.to_ascii_lowercase().ends_with(".apk"))
+        assets.iter().find(|a| {
+          let name = a.name.to_ascii_lowercase();
+          name.ends_with("-release.apk") && !name.contains("arm64")
+        })
+      })
+      .or_else(|| {
+        assets.iter().find(|a| {
+          let name = a.name.to_ascii_lowercase();
+          name.ends_with(".apk") && !name.contains("arm64")
+        })
       }),
     "ios" => assets
       .iter()
@@ -451,7 +467,7 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
   })
 }
 
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 fn emit_progress(
   app: &AppHandle,
   stage: &str,
@@ -599,7 +615,7 @@ async fn download_to_updates_cache(
   Ok((dest_path, downloaded))
 }
 
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 fn compute_file_sha256_hex(path: &std::path::Path) -> Result<String, std::io::Error> {
   use sha2::{Digest, Sha256};
   use std::io::Read;
@@ -615,6 +631,432 @@ fn compute_file_sha256_hex(path: &std::path::Path) -> Result<String, std::io::Er
     hasher.update(&buf[..n]);
   }
   Ok(format!("{:x}", hasher.finalize()))
+}
+
+/// Terjemahkan error jaringan mentah (reqwest / Kotlin HttpURLConnection)
+/// ke pesan Bahasa Indonesia yang bisa ditindaklanjuti pengguna.
+/// Lihat docs/updater-087.md untuk latar belakang alur Android.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn map_android_download_error(raw: &str) -> String {
+  let lower = raw.to_ascii_lowercase();
+  let contains_any = |needles: &[&str]| needles.iter().any(|n| lower.contains(n));
+  if contains_any(&[
+    "socketexception",
+    "connection abort",
+    "connection reset",
+    "broken pipe",
+    "unexpected end of stream",
+    "software caused connection abort",
+    "eof",
+  ]) {
+    "Koneksi terputus di tengah unduhan. Periksa sinyal/Wi-Fi, lalu ketuk lagi — unduhan akan dilanjutkan dari posisi terakhir, bukan dari awal.".to_string()
+  } else if contains_any(&["timeout", "timed out", "超时"]) {
+    "Unduhan kehabisan waktu (timeout). Jaringan sedang lambat; ketuk lagi untuk melanjutkan unduhan dari posisi terakhir.".to_string()
+  } else if contains_any(&[
+    "unknownhost",
+    "unknown host",
+    "failed to lookup",
+    "dns",
+    "nodename nor servname",
+  ]) {
+    "Tidak bisa menemukan server unduhan (DNS gagal). Periksa koneksi internet atau coba jaringan lain, lalu ketuk lagi.".to_string()
+  } else if contains_any(&["ssl", "tls", "certificate", "handshake"]) {
+    "Koneksi aman (TLS) ke server unduhan gagal. Periksa tanggal/jam perangkat dan koneksi internet, lalu ketuk lagi.".to_string()
+  } else if contains_any(&["connection refused"]) {
+    "Server unduhan menolak koneksi. Tunggu sebentar lalu ketuk lagi.".to_string()
+  } else if contains_any(&["network is unreachable", "no route to host", "unreachable"]) {
+    "Tidak ada koneksi internet yang bisa dipakai. Aktifkan data/Wi-Fi, lalu ketuk lagi.".to_string()
+  } else if contains_any(&["下载", "网络", "连接"]) {
+    // Pesan bawaan plugin Kotlin masih berbahasa Mandarin/Inggris.
+    "Unduhan pembaruan gagal karena masalah jaringan. Ketuk lagi untuk mencoba melanjutkan unduhan.".to_string()
+  } else {
+    format!("Unduhan pembaruan gagal: {raw}")
+  }
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn android_download_fallback_hint() -> String {
+  format!(
+    "Kalau tetap gagal, unduh APK manual lewat browser dari {RELEASES_PAGE_URL} atau tautan Lynk resmi dari admin, lalu pasang file-nya langsung."
+  )
+}
+
+/// Parse header Content-Range: "bytes <start>-<end>/<total|*>".
+/// Mengembalikan (start, total) bila bisa dibaca.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn parse_content_range(raw: &str) -> (Option<u64>, Option<u64>) {
+  let Some((range, total)) = raw.trim().split_once('/') else {
+    return (None, None);
+  };
+  let start = range
+    .trim()
+    .strip_prefix("bytes")
+    .map(str::trim)
+    .and_then(|r| r.split('-').next())
+    .and_then(|s| s.trim().parse::<u64>().ok());
+  let total = total.trim().parse::<u64>().ok();
+  (start, total)
+}
+
+// Suprlogs 0.8.7: unduhan APK Android dipindah dari plugin Kotlin
+// (AccountSessionPlugin.downloadAndInstallApk, yang menghapus file .part
+// setiap gagal) ke Rust di sini supaya bisa resume HTTP Range + retry.
+// Setelah file utuh dan SHA-256 cocok, plugin Kotlin tetap dipanggil untuk
+// membuka pemasang sistem; plugin melihat file final dengan SHA yang sama
+// di cacheDir/updates dan melewati unduhannya sendiri (canReuse). Kalau
+// path cache ternyata berbeda, plugin mengunduh ulang seperti perilaku lama
+// (tidak rusak, hanya tidak hemat). Foreground service TIDAK bisa dibuat
+// dari updater.rs saja — lihat docs/updater-087.md.
+#[cfg(target_os = "android")]
+async fn download_apk_resumable(
+  app: &AppHandle,
+  url: &str,
+  expected_sha256: Option<&str>,
+  filename: &str,
+  user_agent: &str,
+) -> Result<String, String> {
+  use sha2::{Digest, Sha256};
+  use std::io::{Read, Write};
+  use tauri::Manager;
+
+  // Percobaan awal + 3x retry dengan backoff 2/5/10 detik.
+  const MAX_ATTEMPTS: u32 = 4;
+
+  let cache_root = app
+    .path()
+    .app_cache_dir()
+    .map_err(|e| format!("Tidak bisa membuka folder cache untuk unduhan: {e}"))?;
+  let updates_dir = cache_root.join("updates");
+  std::fs::create_dir_all(&updates_dir)
+    .map_err(|e| format!("Tidak bisa membuat folder unduhan pembaruan: {e}"))?;
+
+  let dest_path = updates_dir.join(filename);
+  let part_path = updates_dir.join(format!("{filename}.part"));
+  // Sidecar kecil: baris 1 URL, baris 2 SHA-256 yang diharapkan (boleh
+  // kosong), baris 3 ETag. Nama asset sama antarversi, jadi .part lama dari
+  // versi lain tidak boleh di-resume membabi buta.
+  let meta_path = updates_dir.join(format!("{filename}.part.meta"));
+  let expected_hex = extract_sha256_digest(expected_sha256);
+
+  if let Some(ref want) = expected_hex {
+    if dest_path.is_file() {
+      if let Ok(actual) = compute_file_sha256_hex(&dest_path) {
+        if actual == *want {
+          return Ok(actual);
+        }
+      }
+    }
+  }
+
+  let read_meta = |meta_path: &std::path::Path| -> (String, String, String) {
+    let text = std::fs::read_to_string(meta_path).unwrap_or_default();
+    let mut lines = text.lines();
+    (
+      lines.next().unwrap_or("").trim().to_string(),
+      lines.next().unwrap_or("").trim().to_string(),
+      lines.next().unwrap_or("").trim().to_string(),
+    )
+  };
+  // Offset resume yang aman: hanya bila .part memang milik URL (dan SHA) ini.
+  let safe_resume_offset = |part_path: &std::path::Path, meta_path: &std::path::Path| -> u64 {
+    let (meta_url, meta_sha, _etag) = read_meta(meta_path);
+    let sha_ok = match &expected_hex {
+      Some(want) => meta_sha.is_empty() || &meta_sha == want,
+      None => true,
+    };
+    if meta_url != url || !sha_ok {
+      return 0;
+    }
+    std::fs::metadata(part_path).map(|m| m.len()).unwrap_or(0)
+  };
+
+  let client = build_http_client(user_agent, 600)
+    .map_err(|e| format!("Tidak bisa menyiapkan pengunduh: {}", map_android_download_error(&e)))?;
+
+  let mut last_error = "Unduhan pembaruan gagal.".to_string();
+
+  for attempt in 1..=MAX_ATTEMPTS {
+    if attempt > 1 {
+      let backoff_secs = match attempt {
+        2 => 2,
+        3 => 5,
+        _ => 10,
+      };
+      emit_progress(
+        app,
+        "downloading",
+        safe_resume_offset(&part_path, &meta_path),
+        None,
+        None,
+        &format!("Koneksi bermasalah, mencoba lagi dalam {backoff_secs} detik..."),
+      );
+      tokio::time::sleep(std::time::Duration::from_secs(backoff_secs)).await;
+    }
+
+    let offset = safe_resume_offset(&part_path, &meta_path);
+    let (_meta_url, _meta_sha, meta_etag) = read_meta(&meta_path);
+
+    emit_progress(
+      app,
+      "downloading",
+      offset,
+      None,
+      None,
+      if offset > 0 {
+        "Melanjutkan unduhan pembaruan dari posisi terakhir..."
+      } else {
+        "Menghubungi server unduhan..."
+      },
+    );
+
+    let mut request = client.get(url);
+    if offset > 0 {
+      request = request.header(reqwest::header::RANGE, format!("bytes={offset}-"));
+      if !meta_etag.is_empty() {
+        request = request.header(reqwest::header::IF_RANGE, meta_etag.as_str());
+      }
+    }
+
+    let mut resp = match request.send().await {
+      Ok(resp) => resp,
+      Err(e) => {
+        // File .part sengaja TIDAK dihapus: percobaan berikutnya resume.
+        let raw = if e.is_timeout() {
+          format!("timeout: {e}")
+        } else {
+          e.to_string()
+        };
+        last_error = map_android_download_error(&raw);
+        continue;
+      }
+    };
+
+    if resp.url().scheme() != "https" {
+      return Err(format!(
+        "Server unduhan mengalihkan ke alamat non-HTTPS, unduhan dibatalkan demi keamanan. {}",
+        android_download_fallback_hint()
+      ));
+    }
+
+    let status = resp.status();
+
+    if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && offset > 0 {
+      // .part mungkin sudah utuh (putus tepat sebelum rename) atau basi.
+      if let Some(ref want) = expected_hex {
+        if let Ok(actual) = compute_file_sha256_hex(&part_path) {
+          if actual == *want {
+            if dest_path.exists() {
+              let _ = std::fs::remove_file(&dest_path);
+            }
+            std::fs::rename(&part_path, &dest_path).map_err(|e| {
+              format!("Tidak bisa menyimpan file pembaruan: {e}")
+            })?;
+            let _ = std::fs::remove_file(&meta_path);
+            return Ok(actual);
+          }
+        }
+      }
+      let _ = std::fs::remove_file(&part_path);
+      let _ = std::fs::remove_file(&meta_path);
+      last_error =
+        "File unduhan sebagian sudah tidak cocok dengan server, unduhan dimulai ulang.".to_string();
+      continue;
+    }
+
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
+      last_error = format!(
+        "Server unduhan sedang bermasalah (HTTP {}). Tunggu sebentar lalu ketuk lagi.",
+        status.as_u16()
+      );
+      continue;
+    }
+    if !status.is_success() {
+      return Err(format!(
+        "Server menolak unduhan pembaruan (HTTP {}). {}",
+        status.as_u16(),
+        android_download_fallback_hint()
+      ));
+    }
+
+    // 206 = resume diterima; 200 saat meminta Range = server tidak
+    // mendukung resume (atau If-Range tidak cocok) -> mulai ulang aman
+    // dengan menimpa .part dari nol, jangan menempel di belakang.
+    let appending = offset > 0 && status == reqwest::StatusCode::PARTIAL_CONTENT;
+    let mut downloaded: u64 = if appending { offset } else { 0 };
+
+    let (range_start, range_total) = resp
+      .headers()
+      .get(reqwest::header::CONTENT_RANGE)
+      .and_then(|v| v.to_str().ok())
+      .map(parse_content_range)
+      .unwrap_or((None, None));
+    if appending && range_start != Some(offset) {
+      let _ = std::fs::remove_file(&part_path);
+      let _ = std::fs::remove_file(&meta_path);
+      last_error =
+        "Server mengirim lanjutan unduhan dari posisi yang salah, unduhan dimulai ulang."
+          .to_string();
+      continue;
+    }
+    let total = range_total.or_else(|| {
+      resp
+        .content_length()
+        .filter(|&n| n > 0)
+        .map(|n| downloaded.saturating_add(n))
+    });
+
+    // Simpan meta sebelum streaming supaya .part yang tertinggal karena
+    // aplikasi ditutup tetap bisa di-resume pada ketukan berikutnya.
+    let etag = resp
+      .headers()
+      .get(reqwest::header::ETAG)
+      .and_then(|v| v.to_str().ok())
+      .unwrap_or("")
+      .to_string();
+    let _ = std::fs::write(
+      &meta_path,
+      format!("{url}\n{}\n{etag}\n", expected_hex.clone().unwrap_or_default()),
+    );
+
+    let mut hasher = Sha256::new();
+    if appending {
+      // SHA harus mencakup awalan yang sudah terunduh sebelumnya.
+      let mut existing = match std::fs::File::open(&part_path) {
+        Ok(f) => f,
+        Err(e) => {
+          last_error = format!("Tidak bisa membaca file unduhan sebagian: {e}");
+          continue;
+        }
+      };
+      let mut buf = [0u8; 16 * 1024];
+      loop {
+        match existing.read(&mut buf) {
+          Ok(0) => break,
+          Ok(n) => hasher.update(&buf[..n]),
+          Err(e) => {
+            return Err(format!(
+              "Tidak bisa membaca file unduhan sebagian: {e}. {}",
+              android_download_fallback_hint()
+            ));
+          }
+        }
+      }
+    }
+
+    let file_result = if appending {
+      std::fs::OpenOptions::new().append(true).open(&part_path)
+    } else {
+      std::fs::File::create(&part_path)
+    };
+    let mut file = match file_result {
+      Ok(f) => f,
+      Err(e) => {
+        return Err(format!(
+          "Tidak bisa menulis file unduhan (penyimpanan penuh?): {e}. {}",
+          android_download_fallback_hint()
+        ));
+      }
+    };
+
+    let mut stream_error: Option<String> = None;
+    let mut last_emit = std::time::Instant::now();
+    let mut last_percent: Option<u8> = None;
+    loop {
+      match resp.chunk().await {
+        Ok(Some(chunk)) => {
+          if let Err(e) = file.write_all(&chunk) {
+            let _ = file.flush();
+            return Err(format!(
+              "Tidak bisa menulis file unduhan (penyimpanan penuh?): {e}. {}",
+              android_download_fallback_hint()
+            ));
+          }
+          hasher.update(&chunk);
+          downloaded = downloaded.saturating_add(chunk.len() as u64);
+          let pct = total.map(|t| ((downloaded.saturating_mul(100)) / t).min(100) as u8);
+          if last_emit.elapsed() >= std::time::Duration::from_millis(150)
+            || (pct.is_some() && pct != last_percent)
+          {
+            last_emit = std::time::Instant::now();
+            last_percent = pct;
+            emit_progress(app, "downloading", downloaded, total, pct, "Mengunduh pembaruan...");
+          }
+        }
+        Ok(None) => break,
+        Err(e) => {
+          let raw = if e.is_timeout() {
+            format!("timeout: {e}")
+          } else {
+            e.to_string()
+          };
+          stream_error = Some(map_android_download_error(&raw));
+          break;
+        }
+      }
+    }
+    let _ = file.flush();
+    let _ = file.sync_all();
+    drop(file);
+
+    if let Some(err) = stream_error {
+      // .part dipertahankan untuk resume pada percobaan berikutnya.
+      last_error = err;
+      continue;
+    }
+    if let Some(t) = total {
+      if downloaded < t {
+        last_error =
+          "Unduhan terputus sebelum selesai. Ketuk lagi untuk melanjutkannya.".to_string();
+        continue;
+      }
+    }
+
+    emit_progress(
+      app,
+      "verifying",
+      downloaded,
+      total.or(Some(downloaded)),
+      Some(100),
+      "Memeriksa keutuhan file pembaruan...",
+    );
+    let actual_hex = format!("{:x}", hasher.finalize());
+    if let Some(ref want) = expected_hex {
+      if actual_hex != *want {
+        // File rusak/basi: jangan di-resume lagi, buang supaya bersih.
+        let _ = std::fs::remove_file(&part_path);
+        let _ = std::fs::remove_file(&meta_path);
+        return Err(format!(
+          "File pembaruan rusak (SHA-256 tidak cocok), unduhan dibuang. Ketuk lagi untuk mengunduh ulang. {}",
+          android_download_fallback_hint()
+        ));
+      }
+    }
+
+    if dest_path.exists() {
+      let _ = std::fs::remove_file(&dest_path);
+    }
+    std::fs::rename(&part_path, &dest_path).map_err(|e| {
+      format!(
+        "Tidak bisa menyimpan file pembaruan: {e}. {}",
+        android_download_fallback_hint()
+      )
+    })?;
+    let _ = std::fs::remove_file(&meta_path);
+    emit_progress(
+      app,
+      "downloading",
+      downloaded,
+      total.or(Some(downloaded)),
+      Some(100),
+      "Unduhan selesai, membuka pemasang...",
+    );
+    return Ok(actual_hex);
+  }
+
+  Err(format!(
+    "{last_error} Unduhan sebagian tersimpan di perangkat, jadi ketukan berikutnya melanjutkan, bukan mengulang dari awal. {}",
+    android_download_fallback_hint()
+  ))
 }
 
 #[cfg(target_os = "macos")]
@@ -881,14 +1323,40 @@ pub async fn download_and_install_update(
   #[cfg(target_os = "android")]
   {
     let sha = extract_sha256_digest(req.sha256.as_deref());
-    let res = crate::platform::mobile::download_and_install_apk(
+    // Unduh dulu di Rust (resume Range + retry, lihat download_apk_resumable),
+    // lalu serahkan ke plugin Kotlin hanya untuk membuka pemasang sistem.
+    // SHA hasil unduhan diteruskan supaya plugin memakai file yang sudah ada
+    // (canReuse) dan tidak mengunduh ulang.
+    let downloaded_sha = match download_apk_resumable(
       app,
       validated_url.as_str(),
       sha.as_deref(),
       &filename,
       &user_agent,
     )
-    .await?;
+    .await
+    {
+      Ok(hex) => hex,
+      Err(err) => {
+        emit_progress(app, "error", 0, None, None, &err);
+        return Err(err);
+      }
+    };
+    let res = crate::platform::mobile::download_and_install_apk(
+      app,
+      validated_url.as_str(),
+      Some(downloaded_sha.as_str()),
+      &filename,
+      &user_agent,
+    )
+    .await
+    .map_err(|e| {
+      format!(
+        "{} {}",
+        map_android_download_error(&e),
+        android_download_fallback_hint()
+      )
+    })?;
     Ok(InstallUpdateOutcome {
       status: res.status,
       message: res.message,
@@ -1170,4 +1638,58 @@ pub async fn fetch_community_qr(force: bool) -> Result<CommunityQrInfo, String> 
   let mut guard = cache_lock.lock().await;
   *guard = Some((std::time::Instant::now(), info.clone()));
   Ok(info)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn asset(name: &str) -> GithubAsset {
+    GithubAsset {
+      name: name.to_string(),
+      browser_download_url: format!("https://github.com/suprlearning/suprlogs/releases/download/v0.8.7/{name}"),
+      size: 1,
+      digest: None,
+    }
+  }
+
+  #[test]
+  fn android_asset_prefers_universal_over_arm64_split() {
+    // Urutan asset dari GitHub API tidak dijamin; arm64 bisa muncul duluan.
+    let assets = vec![
+      asset("suprlogs-android-arm64-release.apk"),
+      asset("suprlogs-android-universal-release.apk"),
+      asset("suprlogs-windows-x64-setup.exe"),
+    ];
+    let picked = select_github_asset(&assets, "android").expect("asset android");
+    assert_eq!(picked.name, "suprlogs-android-universal-release.apk");
+  }
+
+  #[test]
+  fn android_asset_never_falls_back_to_arm64_only() {
+    let assets = vec![asset("suprlogs-android-arm64-release.apk")];
+    assert!(select_github_asset(&assets, "android").is_none());
+  }
+
+  #[test]
+  fn android_error_mapping_is_indonesian() {
+    let socket = map_android_download_error(
+      "java.net.SocketException: Software caused connection abort",
+    );
+    assert!(socket.contains("Koneksi terputus"), "{socket}");
+    let timeout = map_android_download_error("timeout: operation timed out");
+    assert!(timeout.contains("kehabisan waktu"), "{timeout}");
+    let dns = map_android_download_error("java.net.UnknownHostException: github.com");
+    assert!(dns.contains("DNS"), "{dns}");
+  }
+
+  #[test]
+  fn content_range_parsing() {
+    assert_eq!(
+      parse_content_range("bytes 100-199/500"),
+      (Some(100), Some(500))
+    );
+    assert_eq!(parse_content_range("bytes 100-199/*"), (Some(100), None));
+    assert_eq!(parse_content_range("nonsense"), (None, None));
+  }
 }

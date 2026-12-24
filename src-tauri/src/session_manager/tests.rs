@@ -357,6 +357,7 @@
       commander: None,
       thread_bindings: Vec::new(),
       cross_member_context: true,
+        deleted_message_ids: Vec::new(),
       messages: vec![
         GroupChatMessage {
           id: "msg-old-removed".to_string(),
@@ -684,6 +685,7 @@
           updated_at_ms: 1,
         }],
         cross_member_context: true,
+        deleted_message_ids: Vec::new(),
       });
     }
 
@@ -842,6 +844,7 @@
       commander: None,
       thread_bindings: Vec::new(),
       cross_member_context: true,
+        deleted_message_ids: Vec::new(),
     });
     let eligible = SessionManager::collect_group_eligible_members_locked(&locked, 0);
 
@@ -969,6 +972,7 @@
       commander: None,
       thread_bindings: Vec::new(),
       cross_member_context: true,
+        deleted_message_ids: Vec::new(),
     });
     let eligible = SessionManager::collect_group_eligible_members_locked(&locked, 0);
 
@@ -1098,6 +1102,7 @@
         commander: None,
         thread_bindings: vec![],
         cross_member_context: true,
+        deleted_message_ids: Vec::new(),
       }],
       external_agents: Vec::new(),
       cue_direct_chats: Vec::new(),
@@ -1580,6 +1585,7 @@
       commander: Some(k_arch.clone()),
       thread_bindings: Vec::new(),
       cross_member_context: true,
+        deleted_message_ids: Vec::new(),
     });
 
     let eligible = SessionManager::collect_group_eligible_members_locked(&locked, 0);
@@ -1683,6 +1689,7 @@
       commander: None,
       thread_bindings: Vec::new(),
       cross_member_context: true,
+        deleted_message_ids: Vec::new(),
     });
 
     // 撤销 append 恢复原文
@@ -1981,6 +1988,7 @@
       commander: None,
       thread_bindings: Vec::new(),
       cross_member_context: true,
+        deleted_message_ids: Vec::new(),
       messages: vec![
         GroupChatMessage {
           id: "u1".to_string(),

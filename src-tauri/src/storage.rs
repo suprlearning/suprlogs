@@ -1230,6 +1230,9 @@ pub struct GroupChatRecord {
   pub thread_bindings: Vec<GroupThreadBinding>,
   #[serde(default = "default_true")]
   pub cross_member_context: bool,
+  /// Suprlogs 0.8.7: tombstone ID pesan terhapus agar tidak hidup lagi saat sync.
+  #[serde(default)]
+  pub deleted_message_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2960,6 +2963,10 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         commander,
         thread_bindings,
         cross_member_context,
+        deleted_message_ids: item_obj
+          .get("deletedMessageIds")
+          .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
+          .unwrap_or_default(),
       });
     }
   }

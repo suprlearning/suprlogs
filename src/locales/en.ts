@@ -1691,4 +1691,8 @@ export const english = {
   "重新打开登录页": "Reopen login page",
   "验证并更新": "Verify & update",
   "⚠️ Peringatan: akun Google gampang kena flag/pembatasan kalau dipakai lewat jalur tidak resmi seperti ini. Pakai akun cadangan saja, jangan akun utama. Risiko pembatasan/penonaktifan akun Google ditanggung pengguna sendiri. Kalau kebutuhanmu Antigravity, pakai CLI resmi Antigravity saja — jangan lewat Suprlogs.": "⚠️ Warning: Google accounts are easily flagged/restricted when used through unofficial routes like this. Use a spare account only, never your main account. The risk of Google account restriction/suspension is entirely yours. If what you need is Antigravity, use the official Antigravity CLI instead — not Suprlogs.",
+  // Exact-key completion (audit-mandarin): punctuation variant + group stage labels.
+  "为防止内置 WebView 触发 Google 风控封号，Gemini 采用纯原生协议直连。点击下方按钮将在系统默认浏览器打开 Google 账号选择页，可直接选择已登录账号并自动回填 Cookie。": "To avoid Google WebView risk controls, Gemini connects via native protocol. Click below to open the Google account chooser in your default browser, pick a signed-in account, and cookies will be captured automatically.",
+  "方案初稿": "Initial plan draft",
+  "指挥拆解": "Commander breakdown",
 } as const;

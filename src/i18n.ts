@@ -520,6 +520,9 @@ const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[])
   [/^读取缓存媒体失败[:：]\s*(.*)$/, (_, err) => `Failed to read cached media: ${tBackend(err)}`],
   [/^保存文件失败[:：]\s*(.*)$/, (_, err) => `Failed to save file: ${tBackend(err)}`],
   [/^指挥派单\s*·\s*R(\d+)$/, (_, r) => `Commander Dispatch · R${r}`],
+  [/^重新汇总\s*·\s*R(\d+)$/, (_, r) => `Re-summary · R${r}`],
+  [/^指挥汇总\s*·\s*R(\d+)$/, (_, r) => `Commander Summary · R${r}`],
+  [/^A2A 接力 #(\d+)$/, (_, n) => `A2A Relay #${n}`],
   [/^已将\s*(\d+)\s*个账号切换为原生轻量模式$/, (_, n) => `Switched ${n} accounts to native lightweight mode`],
   [/^已将\s*(\d+)\s*个账号切回网页端模式$/, (_, n) => `Switched ${n} accounts back to web view mode`],
 ];
@@ -691,6 +694,9 @@ const BACKEND_PATTERN_RULES_ID: ReadonlyArray<readonly [RegExp, (...args: string
   [/^读取缓存媒体失败[:：]\s*(.*)$/, (_, err) => `Gagal membaca media cache: ${tBackend(err)}`],
   [/^保存文件失败[:：]\s*(.*)$/, (_, err) => `Gagal menyimpan berkas: ${tBackend(err)}`],
   [/^指挥派单\s*·\s*R(\d+)$/, (_, r) => `Penugasan Komando · R${r}`],
+  [/^重新汇总\s*·\s*R(\d+)$/, (_, r) => `Ringkasan ulang · R${r}`],
+  [/^指挥汇总\s*·\s*R(\d+)$/, (_, r) => `Rangkuman komando · R${r}`],
+  [/^A2A 接力 #(\d+)$/, (_, n) => `Estafet A2A #${n}`],
   [/^已将\s*(\d+)\s*个账号切换为原生轻量模式$/, (_, n) => `${n} akun dialihkan ke mode ringan native`],
   [/^已将\s*(\d+)\s*个账号切回网页端模式$/, (_, n) => `${n} akun dialihkan kembali ke mode tampilan web`],
   [/^CLI 错误\((.+?)\): (.*)$/, (_, a, b) => `Kesalahan CLI (${a}): ${b}`],
@@ -808,8 +814,20 @@ const BACKEND_PATTERN_RULES_ID: ReadonlyArray<readonly [RegExp, (...args: string
 
 // Generic phrase fallback for backend messages without an exact/pattern
 // translation yet (mostly "X失败: {err}" errors, status labels, approval
-// summaries). Longest phrases first so specific terms win over generic ones.
+// summaries). Applied longest-first (see BACKEND_PHRASES_*_SORTED below)
+// so compound phrases win over single characters wherever they sit here.
 const BACKEND_PHRASES_ID: ReadonlyArray<readonly [string, string]> = [
+  // Frasa majemuk residual: wajib menang atas kata tunggal di bawah
+  // (mis. 步骤 sebelum 步, 登录态 sebelum 登录, 交叉评审 sebelum 评审).
+  // translateBackendFallback juga mengurutkan terpanjang-dulu, blok ini
+  // menjaga urutan daftar tetap benar bila dibaca/dirawat manual.
+  ["终端命令", "perintah terminal"], ["文件操作", "operasi file"],
+  ["等待确认", "menunggu konfirmasi"], ["综合定稿", "draf final"],
+  ["方案初稿", "draf awal rencana"], ["交叉评审", "peninjauan silang"],
+  ["登录态", "status login"], ["重定向", "redirect"],
+  ["步骤", "langkah"], ["后台", "latar belakang"], ["双击", "klik dua kali"],
+  ["失效", "tidak berlaku"], ["新增", "baru"], ["合并", "gabung"],
+  ["远程", "jarak jauh"], ["电脑", "komputer"],
   ["账号", "akun"],
   ["中断", "terputus"],
   ["显示", "tampilkan"],
@@ -980,9 +998,17 @@ const BACKEND_PHRASES_ID: ReadonlyArray<readonly [string, string]> = [
   ["小豆", "Xiaodou"], ["凭据", "kredensial"], ["令牌", "token"], ["密钥", "kunci"], ["鉴权", "autentikasi"],
   ["耗时", "durasi"], ["首连", "koneksi pertama"], ["延迟", "latensi"], ["出口", "IP keluar"], ["固定", "disematkan"], ["自动", "otomatis"],
   ["格式", "format"], ["属性", "atribut"], ["响应缺少", "respons kurang "], ["缺少", "kurang "],
-  ["，", ", "], ["。", ". "], ["：", ": "], ["（", " ("], ["）", ")"], ["「", "“"], ["」", "”"],
+  ["，", ", "], ["、", ", "], ["。", ". "], ["：", ": "], ["（", " ("], ["）", ")"], ["「", "“"], ["」", "”"],
 ];
 const BACKEND_PHRASES_EN: ReadonlyArray<readonly [string, string]> = [
+  // Compound residual phrases first (see BACKEND_PHRASES_ID note).
+  ["终端命令", "terminal command"], ["文件操作", "file operation"],
+  ["等待确认", "waiting for confirmation"], ["综合定稿", "final draft"],
+  ["方案初稿", "initial plan draft"], ["交叉评审", "cross-review"],
+  ["登录态", "sign-in state"], ["重定向", "redirect"],
+  ["步骤", "step"], ["后台", "background"], ["双击", "double-click"],
+  ["失效", "invalid"], ["新增", "newly added"], ["合并", "merge"],
+  ["远程", "remote"], ["电脑", "computer"],
   ["账号", "account"],
   ["中断", "interrupted"],
   ["显示", "show"],
@@ -1153,11 +1179,18 @@ const BACKEND_PHRASES_EN: ReadonlyArray<readonly [string, string]> = [
   ["小豆", "Xiaodou"], ["凭据", "credentials"], ["令牌", "token"], ["密钥", "key"], ["鉴权", "auth"],
   ["耗时", "took"], ["首连", "first connect"], ["延迟", "latency"], ["出口", "exit"], ["固定", "pinned"], ["自动", "auto"],
   ["格式", "format"], ["属性", "attribute"], ["缺少", "missing "],
-  ["，", ", "], ["。", ". "], ["：", ": "], ["（", " ("], ["）", ")"], ["「", "\""], ["」", "\""],
+  ["，", ", "], ["、", ", "], ["。", ". "], ["：", ": "], ["（", " ("], ["）", ")"], ["「", "\""], ["」", "\""],
 ];
 
+// Longest phrase first (stable sort keeps list order for equal lengths, so
+// earlier duplicates still win). Without this, single characters listed
+// earlier eat compounds listed later: 步 turned 步骤 into "langkah骤",
+// 群 ate 群聊, 本 ate 笔记本, and so on.
+const BACKEND_PHRASES_ID_SORTED = [...BACKEND_PHRASES_ID].sort((a, b) => b[0].length - a[0].length);
+const BACKEND_PHRASES_EN_SORTED = [...BACKEND_PHRASES_EN].sort((a, b) => b[0].length - a[0].length);
+
 function translateBackendFallback(source: string): string {
-  const phrases = language === "id" ? BACKEND_PHRASES_ID : BACKEND_PHRASES_EN;
+  const phrases = language === "id" ? BACKEND_PHRASES_ID_SORTED : BACKEND_PHRASES_EN_SORTED;
   let out = source;
   for (const [zh, translated] of phrases) {
     if (out.includes(zh)) out = out.split(zh).join(translated);

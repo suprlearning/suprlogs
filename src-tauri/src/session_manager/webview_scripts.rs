@@ -298,12 +298,12 @@ pub(super) const BACKGROUND_RAF_INIT_JS: &str = r#"(() => {
 
 pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__maamAutoApproveWatcher) {
         window.__maamAutoApproveWatcher = true;
-        const DANGER_RE = /删除|移除|注销|清空|退出登录|退出账户|确认退出|支付|付款|购买|订阅|充值|转账|密码|更改邮箱|停用|封禁|delete|remove|logout|log out|sign out|payment|purchase|billing|checkout|subscribe|charge|transfer|password|deactivate|reset account/i;
+        const DANGER_RE = /删除|移除|注销|清空|退出登录|退出账户|确认退出|支付|付款|购买|订阅|充值|转账|密码|更改邮箱|停用|封禁|hapus|keluar|bayar|pembayaran|beli|langganan|transfer|kata sandi|delete|remove|logout|log out|sign out|payment|purchase|billing|checkout|subscribe|charge|transfer|password|deactivate|reset account/i;
         window.__maamIsDangerText = (s) => DANGER_RE.test(String(s || ''));
-        const PROMPT_RE = /授权|审批|权限|批准|请求允许|请求执行|需要你的允许|需要您的允许|需要确认|是否(?:允许|批准|授权|同意)|要允许|你的助手想要|助手想要|想(?:要|使用|访问|运行|执行|打开|上传|下载|读取|写入|查看|获取|调用|连接|发送)|允许.{0,24}(?:此操作|此次|使用|运行|执行|访问|操作|工具|命令|浏览|上传|下载|读取|写入|修改|打开|连接|发送|调用|查看|获取)|approve|approval|authorize|permission|wants to|would like to|asks? to|needs approval|allow\s+.{0,32}\bto\b|allow\s+.{0,24}(?:this|use|run|execute|access|tool|command|browser|upload|download|read|write|open|connect|send)/i;
-        const SINGLE_APPROVE_BTN_RE = /^(?:允许(?!.*(?:始终|总是))[^，。！？]{0,10}|本次允许|仅允许一次|批准(?!.*(?:始终|总是))[^，。！？]{0,10}|同意(?:并继续)?|确认授权|确认允许|继续执行|allow(?!\s+always)(?:\s+(?:once|this\s+time|this\s+\w+|access|upload|download|run|execute|use))?|approve(?:\s+(?:once|this\s+\w+))?|authorize|grant)$/i;
-        const APPROVE_BTN_RE = /^(?:(?:允许|本次允许|仅允许一次|始终允许|总是允许|批准|始终批准)[^，。！？]{0,18}|同意(?:并继续)?|确认授权|确认允许|继续执行|(?:allow|always\s+allow|approve|always\s+approve|authorize|grant)(?:\s+[\w\s'-]{1,28})?)$/i;
-        const REJECT_BTN_RE = /^(?:(?:拒绝|不允许|不批准)[^，。！？]{0,12}|取消|暂不|以后再说|(?:deny|decline|reject|don't allow|do not allow)(?:\s+[\w\s'-]{1,20})?|cancel|block|never|not now)$/i;
+        const PROMPT_RE = /授权|审批|权限|批准|请求允许|请求执行|需要你的允许|需要您的允许|需要确认|是否(?:允许|批准|授权|同意)|要允许|你的助手想要|助手想要|想(?:要|使用|访问|运行|执行|打开|上传|下载|读取|写入|查看|获取|调用|连接|发送)|允许.{0,24}(?:此操作|此次|使用|运行|执行|访问|操作|工具|命令|浏览|上传|下载|读取|写入|修改|打开|连接|发送|调用|查看|获取)|setujui|izinkan|persetujuan|izin|ingin|approve|approval|authorize|permission|wants to|would like to|asks? to|needs approval|allow\s+.{0,32}\bto\b|allow\s+.{0,24}(?:this|use|run|execute|access|tool|command|browser|upload|download|read|write|open|connect|send)/i;
+        const SINGLE_APPROVE_BTN_RE = /^(?:允许(?!.*(?:始终|总是))[^，。！？]{0,10}|本次允许|仅允许一次|批准(?!.*(?:始终|总是))[^，。！？]{0,10}|同意(?:并继续)?|确认授权|确认允许|继续执行|izinkan(?!\s+selalu)(?:\s+(?:sekali|akses))?|setujui|allow(?!\s+always)(?:\s+(?:once|this\s+time|this\s+\w+|access|upload|download|run|execute|use))?|approve(?:\s+(?:once|this\s+\w+))?|authorize|grant)$/i;
+        const APPROVE_BTN_RE = /^(?:(?:允许|本次允许|仅允许一次|始终允许|总是允许|批准|始终批准)[^，。！？]{0,18}|同意(?:并继续)?|确认授权|确认允许|继续执行|(?:izinkan|selalu\s+izinkan|setujui|allow|always\s+allow|approve|always\s+approve|authorize|grant)(?:\s+[\w\s'-]{1,28})?)$/i;
+        const REJECT_BTN_RE = /^(?:(?:拒绝|不允许|不批准)[^，。！？]{0,12}|取消|暂不|以后再说|(?:tolak|jangan\s+izinkan|deny|decline|reject|don't allow|do not allow)(?:\s+[\w\s'-]{1,20})?|cancel|block|never|not now)$/i;
         const MODAL_BOX_SEL = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog, [class*="permission" i], [class*="approval" i], [class*="approve" i], [class*="authorize" i], [class*="consent" i], [data-testid*="approv" i], [data-testid*="permiss" i]';
         const clickedAt = new WeakMap();
         const getBtnLabel = (b) => ((b.innerText || b.textContent || b.getAttribute('aria-label') || '') + '').replace(/\s+/g, ' ').trim();
@@ -372,9 +372,19 @@ pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__
         };
         window.__maamScanAutoApprove = () => {
           if (window.__maamAutoApprove !== true) return false;
-          const host = (location.hostname || '').toLowerCase();
-          if (host === 'muse.ai' || host.endsWith('.muse.ai') || host === 'museai.com' || host.endsWith('.museai.com')) return false;
           const target = findApprovalTarget();
+          if (target) {
+            // Suprlogs 0.8.7: daftar percaya opsional di localStorage webview.
+            // Kosong = izinkan semua yang bukan berbahaya/checkout (DANGER_RE).
+            // Terisi = hanya kartu yang teksnya cocok salah satu entri.
+            try {
+              const trust = JSON.parse(localStorage.getItem('__suprlogs_auto_approve_trust') || '[]');
+              if (Array.isArray(trust) && trust.length > 0) {
+                const txt = String(target.text || '').toLowerCase();
+                if (!trust.some((k) => k && txt.includes(String(k).toLowerCase()))) return false;
+              }
+            } catch (_) {}
+          }
           if (!target) return false;
           const now = Date.now();
           const last = clickedAt.get(target.button) || 0;
@@ -1498,6 +1508,9 @@ __MAAM_AUTO_APPROVE_WATCHER__
         sawBusy: false,
         busyGoneAt: 0,
         lastMutAt: 0,
+        installedAt: Date.now(),
+        busyStreak: 0,
+        lastFiredAt: 0,
       };
       window.__maamWebReplyTracker = state;
 
@@ -1568,7 +1581,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
       };
       const isPageBusy = () => {
         try {
-          const stopEls = document.querySelectorAll('button[aria-label*="Stop" i], button[aria-label*="停止"], button[data-testid*="stop" i]');
+          const stopEls = document.querySelectorAll('button[aria-label*="Stop" i], button[aria-label*="停止"], button[aria-label*="Berhenti" i], button[aria-label*="Hentikan" i], button[data-testid*="stop" i]');
           for (const b of stopEls) {
             if (b.closest && b.closest('nav, aside, header')) continue;
             if (!b.disabled && b.getAttribute('aria-disabled') !== 'true' && isVisibleBox(b, 12, 12)) {
@@ -1580,7 +1593,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
             if (b.closest && b.closest('nav, aside, header')) continue;
             if (b.disabled || b.getAttribute('aria-disabled') === 'true' || !isVisibleBox(b, 12, 12)) continue;
             const lbl = normText(b.innerText || b.getAttribute('aria-label') || b.getAttribute('title') || '');
-            if (/^(停止|停止生成|Stop|Stop generating)$/i.test(lbl)) return true;
+            if (/^(停止|停止生成|Stop|Stop generating|Berhenti|Hentikan|Berhenti membuat|Hentikan pembuatan|Berhenti menghasilkan)$/i.test(lbl)) return true;
             const formOrBar = b.closest && b.closest('form, [class*="composer" i], [class*="input" i]');
             if (formOrBar && formOrBar.querySelector('textarea, [contenteditable="true"], [role="textbox"]')) {
               const rectSvg = b.querySelector('svg rect');
@@ -1608,7 +1621,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
           if (h === 'muse.ai' || h.endsWith('.muse.ai') || h === 'app.hark.com' || h.endsWith('.hark.com')) {
             const mainEl = document.querySelector('main, [role="main"]');
             const mainTxt = (mainEl && mainEl.innerText) ? mainEl.innerText.slice(-1600) : '';
-            if (/(?:正在生成|正在回复|正在思考|正在处理|努力思考中|努力工作中|正在搜索|正在检索|Researching|Searching)/i.test(mainTxt)) {
+            if (/(?:正在生成|正在回复|正在思考|正在处理|努力思考中|努力工作中|正在搜索|正在检索|Researching|Searching|Thinking|Generating|Typing|Sedang (?:membuat|berpikir|mengetik|mencari|memproses|menulis|bekerja|menyiapkan)|Berpikir keras|Membuat respons|Menyiapkan respons|Memproses permintaan)/i.test(mainTxt)) {
               return true;
             }
           }
@@ -1648,8 +1661,8 @@ __MAAM_AUTO_APPROVE_WATCHER__
           if (!btn || btn.disabled || btn.getAttribute('aria-disabled') === 'true' || !isVisibleBox(btn, 12, 12)) return;
           if (btn.closest && btn.closest('nav, aside, header')) return;
           const lbl = ((btn.getAttribute('aria-label') || '') + ' ' + (btn.getAttribute('title') || '') + ' ' + (btn.getAttribute('data-testid') || '') + ' ' + (btn.innerText || '')).trim().toLowerCase();
-          if (/stop|停止|attach|upload|voice|mic|record|menu|plus|add|上传|附件|附加|语音|录音|听写|dictat|模型|新建|历史/.test(lbl)) return;
-          const isExplicitSend = btn.getAttribute('type') === 'submit' || /send|submit|发送|提交|提问/.test(lbl);
+          if (/stop|停止|berhenti|hentikan|attach|upload|voice|mic|record|menu|plus|add|上传|附件|附加|语音|录音|听写|dictat|模型|新建|历史|lampirkan|unggah|suara|mikrofon|rekam|tambah|model|baru|riwayat/.test(lbl)) return;
+          const isExplicitSend = btn.getAttribute('type') === 'submit' || /send|submit|发送|提交|提问|kirim|tanya/.test(lbl);
           const scope = (btn.closest && btn.closest('form')) || btn.parentElement?.parentElement || btn.parentElement;
           const comp = scope && scope.querySelector ? scope.querySelector('textarea, [contenteditable="true"], [role="textbox"]') : null;
           const compTxt = comp ? readComposerText(comp) : '';
@@ -1676,7 +1689,31 @@ __MAAM_AUTO_APPROVE_WATCHER__
 
       setInterval(() => {
         try {
-          if (!state.pending) return;
+          if (!state.pending) {
+            // Pemicu tanpa kirim: balasan yang sedang dibuat (mis. dikirim dari
+            // perangkat lain / sesi dilanjutkan) tetap terdeteksi dari status
+            // sibuk halaman, tanpa harus menekan kirim di sesi ini dulu.
+            const nowIdle = Date.now();
+            if (hasActiveGroupJobs() || nowIdle - state.installedAt < 5000 || nowIdle - state.lastFiredAt < 8000) {
+              state.busyStreak = 0;
+              return;
+            }
+            const pIdle = (location.pathname || '').toLowerCase();
+            if (pIdle.includes('/login') || pIdle.includes('/signin')) {
+              state.busyStreak = 0;
+              return;
+            }
+            if (isPageBusy()) {
+              state.busyStreak += 1;
+              if (state.busyStreak >= 2) {
+                state.busyStreak = 0;
+                armPending('');
+              }
+            } else {
+              state.busyStreak = 0;
+            }
+            return;
+          }
           if (hasActiveGroupJobs()) {
             state.pending = false;
             return;
@@ -1702,8 +1739,9 @@ __MAAM_AUTO_APPROVE_WATCHER__
             if (!state.busyGoneAt) state.busyGoneAt = now;
             if (now - state.busyGoneAt >= 1200 && now - state.lastMutAt >= 900) {
               state.seq += 1;
-              state.snippet = (curSnap && !isSameAsSent(curSnap)) ? curSnap : '网页会话收到新回复';
+              state.snippet = (curSnap && !isSameAsSent(curSnap)) ? curSnap : '';
               state.pending = false;
+              state.lastFiredAt = now;
             }
             return;
           }
@@ -1711,6 +1749,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
             state.seq += 1;
             state.snippet = curSnap;
             state.pending = false;
+            state.lastFiredAt = now;
           }
         } catch (_) {}
       }, 700);
@@ -1718,7 +1757,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
       window.__maamPopWebReply = () => {
         if (state.seq > state.poppedSeq) {
           state.poppedSeq = state.seq;
-          return { seq: state.seq, snippet: state.snippet || '网页会话收到新回复' };
+          return { seq: state.seq, snippet: state.snippet || '' };
         }
         return null;
       };

@@ -340,6 +340,44 @@ object AccountSessionCoordinator {
         safeSend(ch, obj)
     }
 
+    fun emitWebReplyDetected(spec: AndroidAccountSessionSpec, snippet: String) {
+        val ch = synchronized(lock) {
+            if (!isCurrent(spec.switchSeq, spec.viewInstanceId)) return
+            eventChannel
+        } ?: return
+        val obj = JSObject().apply {
+            put("kind", "webReplyDetected")
+            put("providerId", spec.providerId)
+            put("uuid", spec.uuid)
+            put("switchSeq", spec.switchSeq)
+            put("viewInstanceId", spec.viewInstanceId)
+            put("snippet", snippet)
+        }
+        safeSend(ch, obj)
+    }
+
+    // Tanpa cek isCurrent: unduhan berjalan lepas dari sesi aktif, jadi status
+    // terminalnya (completed/failed) harus tetap terkirim walau akun berpindah
+    // atau activity sudah ditutup.
+    fun emitDownloadNotice(
+        downloadId: Long,
+        filename: String,
+        status: String,
+        error: String? = null,
+        percent: Int? = null,
+    ) {
+        val ch = synchronized(lock) { eventChannel } ?: return
+        val obj = JSObject().apply {
+            put("kind", "downloadNotice")
+            put("downloadId", downloadId)
+            put("filename", filename)
+            put("status", status)
+            if (!error.isNullOrEmpty()) put("error", error)
+            if (percent != null) put("percent", percent.coerceIn(0, 100))
+        }
+        safeSend(ch, obj)
+    }
+
     fun emitDesktopActionRequested(
         spec: AndroidAccountSessionSpec,
         requestId: String,

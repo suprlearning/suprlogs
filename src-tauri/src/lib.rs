@@ -2752,6 +2752,42 @@ async fn clear_group_messages(
 }
 
 #[tauri::command]
+async fn set_split_chat(
+  app: tauri::AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  keys: Vec<crate::storage::AccountKey>,
+) -> Result<(), String> {
+  if webview.label() != "manager" { return Err("Hanya halaman pengelola".to_string()); }
+  mgr.set_split_chat(&app, keys).await;
+  Ok(())
+}
+
+#[tauri::command]
+async fn reload_split_chat(
+  app: tauri::AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<(), String> {
+  if webview.label() != "manager" { return Err("Hanya halaman pengelola".to_string()); }
+  mgr.reload_split_chat(&app).await;
+  Ok(())
+}
+
+#[tauri::command]
+async fn delete_group_messages(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+  message_ids: Vec<String>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Hanya halaman pengelola yang bisa menghapus riwayat grup".to_string());
+  }
+  mgr.delete_group_messages(group_id, message_ids).await
+}
+
+#[tauri::command]
 async fn start_group_new_topic(
   mgr: State<'_, Arc<SessionManager>>,
   webview: tauri::Webview,
@@ -3586,6 +3622,9 @@ pub fn run() {
       stage_dropped_attachment_chunk,
       sync_group_message_reply,
       clear_group_messages,
+      delete_group_messages,
+      set_split_chat,
+      reload_split_chat,
       start_group_new_topic,
       update_group_knowledge,
       append_group_shared_context,

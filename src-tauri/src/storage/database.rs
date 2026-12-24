@@ -210,7 +210,7 @@ impl Writer<'_> {
         shared_context: group.shared_context.clone(), shared_skills: group.shared_skills.clone(),
         member_roles: group.member_roles.clone(), workflow_mode: group.workflow_mode,
         max_relay_hops: group.max_relay_hops, commander: group.commander.clone(),
-        thread_bindings: group.thread_bindings.clone(), cross_member_context: group.cross_member_context,
+        thread_bindings: group.thread_bindings.clone(), cross_member_context: group.cross_member_context, deleted_message_ids: group.deleted_message_ids.clone(),
         members: Vec::new(), messages: Vec::new(),
       };
       self.put("groups", "", &group.id, position, &head)?;
@@ -718,6 +718,7 @@ mod tests {
       commander: None,
       thread_bindings: Vec::new(),
       cross_member_context: true,
+        deleted_message_ids: Vec::new(),
     }
   }
 

@@ -1406,6 +1406,7 @@ impl SessionManager {
             filename,
             status: "started",
             error: None,
+            percent: None,
           },
         );
         true
@@ -1436,6 +1437,7 @@ impl SessionManager {
               filename,
               status: "completed",
               error: None,
+              percent: None,
             },
           );
         } else {
@@ -1446,6 +1448,7 @@ impl SessionManager {
               filename,
               status: "failed",
               error: Some("下载未完成或已取消".to_string()),
+              percent: None,
             },
           );
         }
@@ -3725,6 +3728,82 @@ impl SessionManager {
             view_instance_id,
           )
           .await;
+      }
+      MobileSessionEvent::WebReplyDetected {
+        provider_id,
+        uuid,
+        switch_seq: _,
+        view_instance_id: _,
+        snippet,
+      } => {
+        let Some(pid) = ProviderId::parse(&provider_id) else {
+          return;
+        };
+        let Some(norm_uuid) = normalize_uuid(&uuid) else {
+          return;
+        };
+        let alias = {
+          let locked = self.inner.lock().await;
+          let Some(acc) = locked
+            .store
+            .accounts
+            .iter()
+            .find(|a| a.provider_id == pid && a.uuid == norm_uuid)
+          else {
+            return;
+          };
+          if acc.lightweight_chat {
+            return;
+          }
+          acc.alias.clone()
+        };
+        let short_name = resolve_provider(&pid)
+          .map(|spec| spec.info.short_name)
+          .unwrap_or_else(|| pid.as_str().to_string());
+        let body = {
+          let trimmed = snippet.trim();
+          if trimmed.is_empty() {
+            self
+              .notification_text("网页会话收到新回复", "New reply in the web session")
+              .to_string()
+          } else {
+            trimmed.to_string()
+          }
+        };
+        self
+          .notify_ai_reply(
+            app,
+            "direct",
+            format!("{short_name} \u00b7 {alias}"),
+            body,
+            Some(pid.as_str().to_string()),
+            Some(norm_uuid),
+            None,
+          )
+          .await;
+      }
+      MobileSessionEvent::DownloadNotice {
+        download_id,
+        filename,
+        status,
+        error,
+        percent,
+      } => {
+        let status: &'static str = match status.as_str() {
+          "started" => "started",
+          "completed" => "completed",
+          _ => "failed",
+        };
+        let _ = app.emit(
+          "download-event",
+          DownloadNoticeEvent {
+            id: download_id,
+            filename,
+            status,
+            error,
+            percent,
+          },
+        );
       }
       MobileSessionEvent::DesktopActionRequested {
         switch_seq,

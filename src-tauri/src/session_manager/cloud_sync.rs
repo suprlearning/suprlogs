@@ -972,6 +972,10 @@ impl SessionManager {
               existing.enable_computer_use = validated.enable_computer_use;
               changed_ext = true;
             }
+            if existing.supports_vision != validated.supports_vision {
+              existing.supports_vision = validated.supports_vision;
+              changed_ext = true;
+            }
             if changed_ext {
               merged_external_agents += 1;
             }
@@ -1043,7 +1047,16 @@ impl SessionManager {
               existing.shared_skills.push(sk);
             }
           }
-          Self::merge_chat_messages(&mut existing.messages, grp.messages);
+          for id in grp.deleted_message_ids {
+            if !existing.deleted_message_ids.contains(&id) {
+              existing.deleted_message_ids.push(id);
+            }
+          }
+          let tomb: std::collections::HashSet<&str> =
+            existing.deleted_message_ids.iter().map(|s| s.as_str()).collect();
+          existing.messages.retain(|m| !tomb.contains(m.id.as_str()));
+          let incoming: Vec<_> = grp.messages.into_iter().filter(|m| !tomb.contains(m.id.as_str())).collect();
+          Self::merge_chat_messages(&mut existing.messages, incoming);
         } else if !grp.members.is_empty() {
           locked.store.group_chats.push(grp);
           merged_groups += 1;

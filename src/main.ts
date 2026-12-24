@@ -603,6 +603,7 @@ type ModalMode =
     }
   | { kind: "update" }
   | { kind: "muse-connections" }
+  | { kind: "split-chat"; selected: string[] }
   | { kind: "donation"; source: "auto" | "about" | "header" }
   | { kind: "community"; loading: boolean; data: CommunityQrInfo | null; error?: string }
   | { kind: "cue-auth"; providerId?: ProviderId; uuid: string }
@@ -1690,6 +1691,8 @@ let harkStageError = "";
 let directSearchOpen = false;
 let directSearchQuery = "";
 let groupSearchOpen = false;
+let groupSelectMode = false;
+const groupSelectedMsgIds = new Set<string>();
 let groupSearchQuery = "";
 const cueDirectDrafts: Record<string, string> = {};
 const directAttachedFiles: Record<string, DirectDraftAttachment[]> = {};
@@ -3100,6 +3103,15 @@ let lastRenderedUpdateStage: string | null = null;
 const copyingCookies = new Set<string>();
 let downloadToast: DownloadNoticeEvent | null = null;
 let downloadToastTimer: number | undefined;
+// Suprlogs 0.8.7: saklar notifikasi per akun (localStorage, default nyala)
+function notifyOffAccounts(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem("suprlogs_notify_off_accounts") || "[]")); } catch { return new Set(); }
+}
+function setNotifyOffAccount(key: string, off: boolean): void {
+  const set = notifyOffAccounts();
+  if (off) set.add(key); else set.delete(key);
+  try { localStorage.setItem("suprlogs_notify_off_accounts", JSON.stringify([...set])); } catch {}
+}
 let lastDesktopNoticeText: string | null = null;
 let desktopNoticeTimer: number | undefined;
 let desktopNoticeHovering = false;
@@ -3182,7 +3194,19 @@ function clearDownloadToastTimer(): void {
 
 function scheduleDownloadToastDismiss(): void {
   clearDownloadToastTimer();
-  if (!downloadToast || downloadToast.status === "started") return;
+  if (downloadToast && (downloadToast.status === "started" || downloadToast.status === "progress")) {
+    // Watchdog: banner tidak boleh menggantung selamanya.
+    const id = downloadToast.id;
+    downloadToastTimer = window.setTimeout(() => {
+      if (downloadToast && downloadToast.id === id && (downloadToast.status === "started" || downloadToast.status === "progress")) {
+        downloadToast = { ...downloadToast, status: "failed", error: "Download tidak ada kabar lebih dari 3 menit, dianggap gagal. Silakan coba lagi." };
+        rerenderPreservingScroll();
+        scheduleDownloadToastDismiss();
+      }
+    }, 180000);
+    return;
+  }
+  if (!downloadToast) return;
   downloadToastTimer = window.setTimeout(() => {
     downloadToast = null;
     rerenderPreservingScroll();
@@ -4589,6 +4613,7 @@ function renderDesktopContactsTab(
       <button id="sort-quota-btn" class="wx-tool-chip" title="${tHtml("按剩余额度降序排列 {0}", escapeHtml(localizeProviderShortName(provider)))}" type="button">${ICON_SORT}<span>${tHtml("额度排序")}</span></button>
       <button id="sync-all-btn" class="wx-tool-chip" title="${tHtml("刷新全平台可用额度")}" type="button">${ICON_REFRESH}<span>${tHtml("刷额度")}</span></button>
       <button id="open-dashboard-btn" class="wx-tool-chip ${alertCount > 0 ? "has-alert" : ""}" title="${tHtml("额度与登录态总览看板")}" type="button"><span>${tHtml("总览")}</span>${alertCount > 0 ? `<span class="wx-tool-alert-dot">${alertCount > 99 ? "99+" : alertCount}</span>` : ""}</button>
+      <button id="open-split-chat-btn" class="wx-tool-chip" title="Split chat PC" type="button"><span>Split Chat</span></button>
       <button id="open-muse-connections-btn" class="wx-tool-chip" title="${tHtml("打开 Muse Connections 面板")}" type="button">${ICON_CONTACTS}<span>${tHtml("Muse 连接")}</span></button>
       <button class="wx-tool-chip" data-desktop-quick-action="custom-provider" title="${tHtml("添加自定义隔离网页站点")}" type="button">${ICON_PLUS}<span>${tHtml("自定义站点")}</span></button>
     </div>
@@ -5648,6 +5673,7 @@ function renderProviderLogo(provider: ProviderInfo, extraClass = ""): string {
   const BUILTIN_TILE_COLORS: Record<string, string> = {
     instinct: "#6d28d9",
     grok: "#111111",
+    facebook: "#1877f2",
   };
   const color = provider.isCustom
     ? customProviderBadgeColor(provider.id)
@@ -7859,7 +7885,10 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">${tHtml("仅窗口后台或非当前会话时提醒")}</span>
           <input id="modal-notify-background-only-checkbox" class="setting-checkbox" type="checkbox" ${modal.notifyOnlyWhenBackground ? "checked" : ""} ${saving ? "disabled" : ""} />
         </label>
-        <div class="modal-hint">${tHtml("覆盖协议直聊与群聊 AI 回复，可随时关闭通知或声音；网页模式不触发。")}</div>
+        <div class="modal-hint">Berlaku untuk chat langsung, grup, dan aktivitas akun web mode. Kalau notifikasi tidak muncul, cek izin notifikasi Suprlogs di pengaturan sistem HP/PC, lalu tekan Uji notifikasi.</div>
+        <div class="modal-hint">Status izin notifikasi browser: ${typeof Notification !== "undefined" ? escapeHtml(Notification.permission) : "diatur sistem"}</div>
+        <div class="setting-field-head"><span class="modal-desc">Notifikasi per akun</span></div>
+        ${state.accounts.map((a) => { const key = a.providerId + ":" + a.uuid; const off = notifyOffAccounts().has(key); return `<label class="setting-row"><span class="setting-label">${escapeHtml(a.alias || a.uuid)}</span><input class="setting-checkbox" type="checkbox" data-notify-account="${escapeHtml(key)}" ${off ? "" : "checked"} /></label>`; }).join("")}
       </div>
     `;
 
@@ -7880,7 +7909,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               : st?.lastError
               ? t("启动失败")
               : t("未启用");
-            return `<span class="shortcut-status-pill ${badgeCls}" title="${escapeHtml(st?.lastError ?? "")}">${escapeHtml(badgeTxt)}</span>`;
+            return `<span class="shortcut-status-pill ${badgeCls}" title="${escapeHtml(st?.lastError ? tBackend(st.lastError) : "")}">${escapeHtml(badgeTxt)}</span>`;
           })()}
         </div>
         <label class="setting-row" for="modal-bridge-enabled-checkbox">
@@ -9072,7 +9101,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <button id="mcp-local-regen-btn" class="mini-btn" type="button" ${saving ? "disabled" : ""}>${tHtml("重置密钥")}</button>
           <button id="mcp-local-copy-cfg-btn" class="mini-btn" type="button">${tHtml("复制 Claude / Codex 配置")}</button>
         </div>
-        ${localMcpSt?.lastError ? `<div class="mcp-test-err">${escapeHtml(localMcpSt.lastError)}</div>` : ""}
+        ${localMcpSt?.lastError ? `<div class="mcp-test-err">${escapeHtml(tBackend(localMcpSt.lastError))}</div>` : ""}
       </div>
 
       <div class="mcp-section-box">
@@ -9978,6 +10007,30 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         </div>
       </div>
     `;
+  }
+  if (modal.kind === "split-chat") {
+    const sel = new Set(modal.selected);
+    const presets: { name: string; keys: string[] }[] = (() => { try { return JSON.parse(localStorage.getItem("suprlogs_split_presets") || "[]"); } catch { return []; } })();
+    return `
+      <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
+        <div class="modal-card dashboard-modal-card">
+          <div class="modal-title">Split Chat PC</div>
+          <div class="modal-desc">Pilih sampai 4 akun, tampil berdampingan dalam satu layar. Akun akan dibuka satu per satu dulu agar sesinya hangat.</div>
+          <div class="dash-alerts-list">
+            ${state.accounts.map((acc) => { const key = acc.providerId + ":" + acc.uuid; return `
+              <label class="setting-row"><span class="setting-label">${escapeHtml(localizeAccountAlias(acc.alias))} · ${escapeHtml(acc.providerId)}</span>
+              <input class="setting-checkbox" type="checkbox" data-split-key="${escapeHtml(key)}" ${sel.has(key) ? "checked" : ""} /></label>`; }).join("")}
+          </div>
+          ${presets.map((pr, i) => `<button class="btn mini-test-btn" data-split-preset="${i}" type="button">Preset: ${escapeHtml(pr.name)}</button>`).join(" ")}
+          <div class="modal-footer">
+            <button id="split-save-preset-btn" class="btn" type="button">Simpan Preset</button>
+            <button id="split-reload-btn" class="btn" type="button">Reload Semua</button>
+            <button id="split-close-btn" class="btn" type="button">Tutup Split</button>
+            <button id="split-apply-btn" class="btn primary" type="button">Atur Split (${modal.selected.length})</button>
+            <button id="modal-cancel-btn" class="btn" type="button">Tutup</button>
+          </div>
+        </div>
+      </div>`;
   }
   if (modal.kind === "muse-connections") {
     const museAccs = state.accounts.filter((a) => a.providerId === "muse");
@@ -11338,11 +11391,11 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
 
 function renderDownloadToast(): string {
   if (!downloadToast) return "";
-  const isStarted = downloadToast.status === "started";
+  const isStarted = downloadToast.status === "started" || downloadToast.status === "progress";
   const isDone = downloadToast.status === "completed";
   const isFail = downloadToast.status === "failed";
   const label = isStarted
-    ? t("正在下载：{0}", downloadToast.filename)
+    ? t("正在下载：{0}", downloadToast.filename) + (downloadToast.percent != null ? ` ${Math.round(downloadToast.percent)}%` : "")
     : isDone
       ? t("下载完成：{0}", downloadToast.filename)
       : t("下载失败：{0}{1}", downloadToast.filename, downloadToast.error ? `（${tBackend(downloadToast.error)}）` : "");
@@ -11357,7 +11410,7 @@ function renderDownloadToast(): string {
 
 function formatDesktopControlLabel(p: DesktopControlProgressPayload): string {
   const name = p.targetName || t("助手");
-  const action = p.action || t("执行中");
+  const action = p.action ? tBackend(p.action) : t("执行中");
   return p.maxSteps > 0
     ? t("正在控制电脑（{0} · 第 {1}/{2} 步）：{3}", name, p.step, p.maxSteps, action)
     : t("正在控制电脑（{0} · 第 {1} 步）：{2}", name, p.step, action);
@@ -13225,7 +13278,11 @@ function renderMarkdownBlocks(segment: string, memberAliases: string[]): string 
 }
 
 function renderMessageTextWithMentions(content: string, memberAliases: string[]): string {
-  const normalized = content.replace(/\r\n/g, "\n");
+  // Suprlogs 0.8.7: baris trace tool/tahap grup dari backend diterjemahkan per baris.
+  const traced = content.split("\n").map((line) =>
+    /^\s*[•\-]?\s*\[(步骤|阶段)/.test(line) || /^(综合定稿|方案初稿|交叉评审|指挥派单|指挥汇总|草稿要点|阶段初稿)/.test(line.trim())
+      ? tBackend(line) : line).join("\n");
+  const normalized = traced.replace(/\r\n/g, "\n");
   const fenceRegex = /```([a-zA-Z0-9_.+-]*)[ \t]*\n([\s\S]*?)```/g;
   let out = "";
   let cursor = 0;
@@ -13538,7 +13595,7 @@ function renderGroupMessagesHtml(
                           ? `<span class="group-status-pill err">${unconfirmed ? tHtml("提交待确认") : tHtml("发送受阻")}</span>`
                           : "";
             const stagePill = msg.stageLabel
-              ? `<span class="group-stage-pill">${escapeHtml(msg.stageLabel)}</span>`
+              ? `<span class="group-stage-pill">${escapeHtml(tBackend(msg.stageLabel))}</span>`
               : "";
 
             const mediaItems = msg.media ?? [];
@@ -14006,6 +14063,8 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
                   <button id="group-edit-members-btn" class="btn" type="button">${tHtml("编辑成员")}</button>
                   <button id="group-export-md-btn" class="btn" type="button" ${activeGroup.messages.length === 0 ? "disabled" : ""}>${tHtml("导出")}</button>
                   <button id="group-clear-msgs-btn" class="btn" type="button" ${activeGroup.messages.length === 0 ? "disabled" : ""}>${tHtml("清空")}</button>
+                  <button id="group-select-msgs-btn" class="btn" type="button" ${activeGroup.messages.length === 0 ? "disabled" : ""}>${groupSelectMode ? "Batal pilih" : "Pilih hapus"}</button>
+                  ${groupSelectMode ? `<button id="group-delete-selected-btn" class="btn danger" type="button" ${groupSelectedMsgIds.size === 0 ? "disabled" : ""}>Hapus terpilih (${groupSelectedMsgIds.size}) dari riwayat Suprlogs</button>` : ""}
                 `
             }
           </div>
@@ -15729,7 +15788,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     const g =
       state.groupChats.find((x) => x.id === state.activeGroupId) ??
       state.groupChats[0];
-    if (g) await callCommand("clear_group_messages", { groupId: g.id });
+    if (g && window.confirm("Bersihkan seluruh riwayat grup ini dari Suprlogs?")) await callCommand("clear_group_messages", { groupId: g.id });
   });
 
   document.querySelector("#drawer-group-delete-btn")?.addEventListener("click", async () => {
@@ -16272,8 +16331,31 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#group-clear-msgs-btn")?.addEventListener("click", async () => {
     if (!state.activeGroupId) return;
+    if (!window.confirm("Bersihkan seluruh riwayat grup ini dari Suprlogs?")) return;
     await callCommand("clear_group_messages", { groupId: state.activeGroupId });
   });
+  document.querySelector("#group-select-msgs-btn")?.addEventListener("click", () => {
+    groupSelectMode = !groupSelectMode;
+    if (!groupSelectMode) groupSelectedMsgIds.clear();
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#group-delete-selected-btn")?.addEventListener("click", async () => {
+    if (!state.activeGroupId || groupSelectedMsgIds.size === 0) return;
+    if (!window.confirm(`Hapus ${groupSelectedMsgIds.size} pesan terpilih dari riwayat Suprlogs? Konteks di akun AI tidak ikut terhapus.`)) return;
+    const ok = await callCommand("delete_group_messages", { groupId: state.activeGroupId, messageIds: [...groupSelectedMsgIds] });
+    if (ok) { groupSelectedMsgIds.clear(); groupSelectMode = false; }
+  });
+  if (groupSelectMode) {
+    document.querySelectorAll<HTMLElement>(".group-msg[data-msg-id]").forEach((el) => {
+      const id = el.dataset.msgId || "";
+      el.style.outline = groupSelectedMsgIds.has(id) ? "2px solid #e5484d" : "1px dashed rgba(128,128,128,.5)";
+      el.style.cursor = "pointer";
+      el.addEventListener("click", () => {
+        if (groupSelectedMsgIds.has(id)) groupSelectedMsgIds.delete(id); else groupSelectedMsgIds.add(id);
+        rerenderPreservingScroll();
+      });
+    });
+  }
 
   document.querySelector("#group-search-toggle-btn")?.addEventListener("click", () => {
     groupSearchOpen = !groupSearchOpen;
@@ -21567,6 +21649,9 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       modal.notifyOnlyWhenBackground = (ev.currentTarget as HTMLInputElement).checked;
     }
   });
+  document.querySelectorAll<HTMLInputElement>("[data-notify-account]")?.forEach((cb) => {
+    cb.addEventListener("change", () => setNotifyOffAccount(cb.dataset.notifyAccount || "", !cb.checked));
+  });
   document.querySelector("#modal-test-notify-btn")?.addEventListener("click", async () => {
     const currentModal = modal;
     if (currentModal.kind !== "settings" || currentModal.saving) return;
@@ -23085,6 +23170,30 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#modal-cancel-btn")?.addEventListener("click", async () => {
     if (isModalCloseBlocked(modal)) return;
+    // Suprlogs 0.8.7: tombol "Selesai" menyimpan dulu bila editor masih
+    // berisi perubahan belum tersimpan (jebakan tombol lama: Selesai hanya
+    // menutup, centang Vision/Computer Use hilang diam-diam).
+    const dirtySaveBtn =
+      modal.kind === "external-agents" && (modal.editingId || modal.nameDraft.trim())
+        ? "#ext-agent-save-btn"
+        : modal.kind === "prompt-templates" && (modal.editingId || modal.titleDraft.trim())
+          ? "#tpl-save-btn"
+          : modal.kind === "custom-provider" && modal.nameDraft.trim()
+            ? "#custom-site-save-btn"
+            : null;
+    if (dirtySaveBtn) {
+      const btn = document.querySelector<HTMLButtonElement>(dirtySaveBtn);
+      if (btn && !btn.disabled) {
+        btn.click();
+        for (let i = 0; i < 100; i++) {
+          await new Promise((r) => setTimeout(r, 100));
+          const m = modal as { saving?: boolean; error?: string };
+          if (!m.saving) break;
+        }
+        const m = modal as { saving?: boolean; error?: string };
+        if (m.saving || m.error) return; // gagal simpan: tetap di modal
+      }
+    }
     await closeCurrentModal();
   });
 
@@ -23455,6 +23564,56 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       clearUnreadForTarget(unreadKeyForAccount("muse", uuid));
       await callCommand("open_muse_connections", { uuid }, { providerId: "muse", uuid });
     });
+  });
+  document.querySelector("#open-split-chat-btn")?.addEventListener("click", async () => {
+    if (modal.kind !== "none") return;
+    await setModal({ kind: "split-chat", selected: [] });
+  });
+  document.querySelectorAll<HTMLInputElement>("[data-split-key]").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      if (modal.kind !== "split-chat") return;
+      const key = cb.dataset.splitKey || "";
+      modal.selected = cb.checked ? [...modal.selected, key].slice(0, 4) : modal.selected.filter((k) => k !== key);
+      rerenderPreservingScroll();
+    });
+  });
+  document.querySelectorAll<HTMLElement>("[data-split-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (modal.kind !== "split-chat") return;
+      try {
+        const presets = JSON.parse(localStorage.getItem("suprlogs_split_presets") || "[]");
+        modal.selected = (presets[Number(btn.dataset.splitPreset)]?.keys || []).slice(0, 4);
+      } catch {}
+      rerenderPreservingScroll();
+    });
+  });
+  document.querySelector("#split-save-preset-btn")?.addEventListener("click", () => {
+    if (modal.kind !== "split-chat" || modal.selected.length === 0) return;
+    const name = window.prompt("Nama preset split:", "Preset " + new Date().toLocaleTimeString());
+    if (!name) return;
+    try {
+      const presets = JSON.parse(localStorage.getItem("suprlogs_split_presets") || "[]");
+      presets.push({ name, keys: modal.selected });
+      localStorage.setItem("suprlogs_split_presets", JSON.stringify(presets.slice(-10)));
+    } catch {}
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#split-reload-btn")?.addEventListener("click", async () => {
+    await callCommand("reload_split_chat", {});
+  });
+  document.querySelector("#split-close-btn")?.addEventListener("click", async () => {
+    await callCommand("set_split_chat", { keys: [] });
+    await setModal({ kind: "none" });
+  });
+  document.querySelector("#split-apply-btn")?.addEventListener("click", async () => {
+    if (modal.kind !== "split-chat" || modal.selected.length === 0) return;
+    const keys = modal.selected.map((k) => { const [providerId, ...rest] = k.split(":"); return { providerId, uuid: rest.join(":") }; });
+    await setModal({ kind: "none" });
+    viewMode = "provider";
+    for (const key of keys) {
+      await callCommand("switch_account", key);
+    }
+    await callCommand("set_split_chat", { keys });
   });
   document.querySelector("#open-custom-provider-btn")?.addEventListener("click", () => {
     void openCustomProviderModal();
@@ -24523,6 +24682,7 @@ async function bootstrap(): Promise<void> {
 
   await listen<AiReplyNotificationPayload>("ai-reply-notify", (event) => {
     const p = event.payload;
+    if (p.providerId && p.accountUuid && notifyOffAccounts().has(p.providerId + ":" + p.accountUuid)) return;
     const isFocused = Boolean(p.windowFocused) || document.hasFocus();
     const viewingSameGroup = Boolean(
       snapshot &&
@@ -25084,7 +25244,7 @@ function renderImChannelsSettingsCard(
                   <div class="im-channel-item-meta">
                     <strong>${escapeHtml(ch.name)}</strong>
                     <span class="shortcut-status-pill">${escapeHtml(kindLbl)}</span>
-                    <span class="shortcut-status-pill ${pillCls}" title="${escapeHtml(st?.lastError ?? "")}">${escapeHtml(pillTxt)}</span>
+                    <span class="shortcut-status-pill ${pillCls}" title="${escapeHtml(st?.lastError ? tBackend(st.lastError) : "")}">${escapeHtml(pillTxt)}</span>
                   </div>
                   <div class="bridge-actions-row">
                     <button class="btn mini-test-btn" data-im-toggle-id="${escapeHtml(ch.id)}" type="button" ${saving ? "disabled" : ""}>${ch.enabled ? t("停用") : t("启用")}</button>
@@ -25107,7 +25267,7 @@ function renderImChannelsSettingsCard(
                       : ""
                   }
                 </div>
-                ${st?.lastError ? `<div class="modal-hint error-hint">${escapeHtml(st.lastError)}</div>` : ""}
+                ${st?.lastError ? `<div class="modal-hint error-hint">${escapeHtml(tBackend(st.lastError))}</div>` : ""}
               </div>
             `;
           })
@@ -25170,11 +25330,11 @@ function renderImChannelsSettingsCard(
               ? `<div class="im-qr-box">
                   <img src="${escapeHtml(m.imWechatQr.qrSvgDataUrl)}" alt="WeChat QR" />
                   <div>
-                    <div class="modal-hint">${escapeHtml(m.imWechatQrStatus || t("请使用微信扫描上方二维码"))}</div>
+                    <div class="modal-hint">${escapeHtml(m.imWechatQrStatus ? tBackend(m.imWechatQrStatus) : t("请使用微信扫描上方二维码"))}</div>
                   </div>
                 </div>`
               : m.imWechatQrStatus
-              ? `<div class="modal-hint ok-hint">${escapeHtml(m.imWechatQrStatus)}</div>`
+              ? `<div class="modal-hint ok-hint">${escapeHtml(tBackend(m.imWechatQrStatus))}</div>`
               : ""
           }
           <div>

@@ -708,8 +708,9 @@ export interface InstallUpdateOutcome {
 export interface DownloadNoticeEvent {
   id: number;
   filename: string;
-  status: "started" | "completed" | "failed";
+  status: "started" | "completed" | "failed" | "progress";
   error?: string | null;
+  percent?: number | null;
 }
 
 export interface ExportSyncBundleResponse {

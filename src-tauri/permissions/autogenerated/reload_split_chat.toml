@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reload-split-chat"
+description = "Enables the reload_split_chat command without any pre-configured scope."
+commands.allow = ["reload_split_chat"]
+
+[[permission]]
+identifier = "deny-reload-split-chat"
+description = "Denies the reload_split_chat command without any pre-configured scope."
+commands.deny = ["reload_split_chat"]

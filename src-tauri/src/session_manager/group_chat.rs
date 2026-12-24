@@ -1,5 +1,13 @@
 use super::*;
 
+// Suprlogs is the Indonesian fork: group scaffolding (stage labels, review
+// and commander instructions) is still written in Chinese, which used to
+// pull member replies into Chinese even for Indonesian users. This explicit
+// language rule rides in the group system prompt (full context sync and
+// every stage turn); it follows the user's language instead of forcing
+// Indonesian on everyone.
+const GROUP_REPLY_LANGUAGE_INSTRUCTION: &str = "[Bahasa jawaban] Jika pengguna menulis dalam Bahasa Indonesia, jawab seluruhnya dalam Bahasa Indonesia yang natural. Jangan beralih ke Bahasa Mandarin hanya karena instruksi sistem, label tahap, atau konteks grup di atas berbahasa Mandarin. Jika pengguna menulis dalam bahasa lain, ikuti bahasa pengguna. Pengecualian hanya bila pengguna secara eksplisit meminta bahasa lain, atau untuk istilah/kode/nama yang memang harus ditulis apa adanya.";
+
 impl SessionManager {
   pub(super) fn normalize_group_member_key(raw: &AccountKey) -> Option<AccountKey> {
     if raw.provider_id.is_cue() {
@@ -386,6 +394,9 @@ impl SessionManager {
     use std::hash::{Hash, Hasher};
 
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    // Part of the synced system prompt: hashing it makes existing sessions
+    // re-sync once so they receive the reply-language instruction too.
+    GROUP_REPLY_LANGUAGE_INSTRUCTION.hash(&mut hasher);
     group.shared_context.hash(&mut hasher);
     for skill in &group.shared_skills {
       if skill.enabled {
@@ -469,6 +480,7 @@ impl SessionManager {
         commander: None,
         thread_bindings: Vec::new(),
         cross_member_context: true,
+        deleted_message_ids: Vec::new(),
       };
       let new_id = record.id.clone();
       let group_payload = Self::group_metadata_event_payload(&record);
@@ -1258,6 +1270,11 @@ impl SessionManager {
       .position(|g| g.id == group_id)
       .ok_or_else(|| "未找到对应的群聊".to_string())?;
     let prev = std::mem::take(&mut locked.store.group_chats[idx].messages);
+    for m in &prev {
+      if !locked.store.group_chats[idx].deleted_message_ids.contains(&m.id) {
+        locked.store.group_chats[idx].deleted_message_ids.push(m.id.clone());
+      }
+    }
     if let Err(err) = locked.persist_metadata() {
       locked.store.group_chats[idx].messages = prev;
       return Err(err);
@@ -1278,6 +1295,33 @@ impl SessionManager {
     self.cancel_group_cue_watchers_for_group(&group_id);
     self.cancel_group_dot_watchers_for_group(&group_id);
     Ok(snap)
+  }
+
+  /// Suprlogs 0.8.7: hapus pesan pilihan dari riwayat lokal grup.
+  /// ID yang dihapus dicatat sebagai tombstone agar sync tidak menghidupkan lagi.
+  pub async fn delete_group_messages(
+    &self,
+    group_id: String,
+    message_ids: Vec<String>,
+  ) -> Result<ManagerSnapshot, String> {
+    let mut locked = self.inner.lock().await;
+    let idx = locked.store.group_chats.iter().position(|g| g.id == group_id)
+      .ok_or_else(|| "Grup tidak ditemukan".to_string())?;
+    let ids: std::collections::HashSet<&str> = message_ids.iter().map(|s| s.as_str()).collect();
+    let prev = locked.store.group_chats[idx].messages.clone();
+    let prev_tomb = locked.store.group_chats[idx].deleted_message_ids.clone();
+    locked.store.group_chats[idx].messages.retain(|m| !ids.contains(m.id.as_str()));
+    for id in &message_ids {
+      if !locked.store.group_chats[idx].deleted_message_ids.contains(id) {
+        locked.store.group_chats[idx].deleted_message_ids.push(id.clone());
+      }
+    }
+    if let Err(err) = locked.persist_metadata() {
+      locked.store.group_chats[idx].messages = prev;
+      locked.store.group_chats[idx].deleted_message_ids = prev_tomb;
+      return Err(err);
+    }
+    Ok(Self::snapshot_from_locked(&locked))
   }
 
   pub async fn start_group_new_topic(
@@ -3878,6 +3922,9 @@ impl SessionManager {
       if let Some(ref ds) = desktop_section {
         sys_sections.push(ds.clone());
       }
+      if needs_full_sync {
+        sys_sections.push(GROUP_REPLY_LANGUAGE_INSTRUCTION.to_string());
+      }
 
       let mut user_sections: Vec<String> = Vec::new();
       if let Some(ref qb) = quoted_block {
@@ -4049,6 +4096,14 @@ impl SessionManager {
       if let Some(ds) = desktop_section {
         sys_sections.push(ds);
       }
+    }
+    // Covers normal, review-stage, A2A relay and commander turns alike:
+    // sent on full context sync (external members sync every turn) and on
+    // every stage turn, whose Chinese stage instruction could otherwise
+    // pull the reply back into Chinese. Plain already-synced turns keep
+    // their previous prompt shape.
+    if needs_full_sync || stage_clean.is_some() {
+      sys_sections.push(GROUP_REPLY_LANGUAGE_INSTRUCTION.to_string());
     }
 
     let mut user_sections: Vec<String> = Vec::new();
