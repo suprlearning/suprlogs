@@ -3569,17 +3569,24 @@ impl SessionManager {
   }
 
   pub async fn reload_split_chat(&self, app: &AppHandle) {
-    let labels: Vec<String> = {
-      let locked = self.inner.lock().await;
-      locked.split_chat_keys.iter()
-        .filter_map(|k| locked.warm_pool.get(k).map(|e| e.webview_label.clone()))
-        .collect()
-    };
-    for label in labels {
-      if let Some(wv) = app.get_webview(&label) {
-        let _ = wv.eval("location.reload()");
+    // Split chat hanya desktop: warm_pool dan get_webview tidak ada di
+    // mobile, jadi di Android perintah ini no-op.
+    #[cfg(desktop)]
+    {
+      let labels: Vec<String> = {
+        let locked = self.inner.lock().await;
+        locked.split_chat_keys.iter()
+          .filter_map(|k| locked.warm_pool.get(k).map(|e| e.webview_label.clone()))
+          .collect()
+      };
+      for label in labels {
+        if let Some(wv) = app.get_webview(&label) {
+          let _ = wv.eval("location.reload()");
+        }
       }
     }
+    #[cfg(not(desktop))]
+    let _ = app;
   }
 
   pub(super) async fn run_gemini_keepalive_tick(self: &Arc<Self>, app: &AppHandle) {
