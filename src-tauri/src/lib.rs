@@ -22,6 +22,8 @@ mod providers;
 mod proxy_bridge;
 mod self_hosted_sync;
 mod session_manager;
+#[allow(dead_code)]
+mod singbox;
 mod singbox_sidecar;
 mod site_adapters;
 mod storage;
