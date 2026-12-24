@@ -3774,7 +3774,7 @@ impl SessionManager {
           .notify_ai_reply(
             app,
             "direct",
-            format!("{short_name} \u00b7 {alias}"),
+            format!("{short_name} \u{00b7} {alias}"),
             body,
             Some(pid.as_str().to_string()),
             Some(norm_uuid),
