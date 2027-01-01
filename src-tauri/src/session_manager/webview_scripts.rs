@@ -1932,6 +1932,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
     } catch (_) {}
     const host = (location.hostname || '').toLowerCase();
     const path = (location.pathname || '').toLowerCase();
+    const providerId = (window.__maamProviderId || '').toLowerCase();
     const isPrimary =
       host === 'muse.ai' || host.endsWith('.muse.ai') ||
       host === 'app.hark.com' || host.endsWith('.hark.com') ||
@@ -2012,6 +2013,19 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
       const r = el.getBoundingClientRect();
       return r.width > 120 && r.height > 20;
     });
+    // Suprlogs: akun provider Facebook membuka facebook.com sebagai situs
+    // utamanya, bukan host login eksternal Muse. Tanpa cabang ini statusnya
+    // tidak pernah auth (selalu loading/loggedOut) walau sesi hidup.
+    // Sinyal sesi: cookie c_user (ID pengguna, terbaca JS; xs HttpOnly).
+    if (providerId === 'facebook' && (host === 'facebook.com' || host.endsWith('.facebook.com'))) {
+      if (/^\/(login|signin|signup|auth)\b/.test(path) || hasVisibleLoginInput()) {
+        return makeLoggedOut(false);
+      }
+      if (/(?:^|;\s*)c_user=\d+/.test(document.cookie || '')) {
+        return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, pageError: '', pageDiag: '', typed: typed || phone, email: '', displayName: '', avatar: '', quotaText: '', quotaPct: null, quotaDetail: null, pendingHotkey });
+      }
+      return makeLoading();
+    }
     if (isExternalLoginHost) {
       if (/^\/(login|signin|signup|auth)\b/.test(path) || hasVisibleLoginInput()) {
         return makeLoggedOut(false);

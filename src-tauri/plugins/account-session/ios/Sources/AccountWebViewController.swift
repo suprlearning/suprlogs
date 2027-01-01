@@ -1261,8 +1261,11 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     guard AccountSessionCoordinator.shared.isCurrent(spec.switchSeq, spec.viewInstanceId) else {
       return
     }
+    // Probe butuh konteks provider: facebook.com adalah situs utama akun
+    // Facebook, tapi host login eksternal untuk akun Muse.
+    let probeJs = "window.__maamProviderId = \(Self.jsQuoted(spec.providerId));\n" + Self.identityProbeJs
     if let popup = popupWebView, !popupContainer.isHidden {
-      popup.evaluateJavaScript(Self.identityProbeJs) { [weak self] result, _ in
+      popup.evaluateJavaScript(probeJs) { [weak self] result, _ in
         guard let self = self,
               let jsonStr = result as? String,
               let data = jsonStr.data(using: .utf8),
@@ -1279,7 +1282,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
       }
     }
 
-    mainWebView?.evaluateJavaScript(Self.identityProbeJs) { [weak self] result, _ in
+    mainWebView?.evaluateJavaScript(probeJs) { [weak self] result, _ in
       guard let self = self else { return }
       guard AccountSessionCoordinator.shared.isCurrent(spec.switchSeq, spec.viewInstanceId),
             let jsonStr = result as? String,
@@ -1647,6 +1650,14 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
 })();
 """#
 
+  private static func jsQuoted(_ value: String) -> String {
+    if let data = try? JSONSerialization.data(withJSONObject: [value]),
+       let json = String(data: data, encoding: .utf8) {
+      return String(json.dropFirst().dropLast())
+    }
+    return "\"\""
+  }
+
   private static let identityProbeJs = #"""
 (() => {
   try {
@@ -1672,6 +1683,20 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     const bad = /^(support|privacy|help|legal|press|noreply|no-reply|info|security|contact|abuse|feedback|sales|terms|hello|team|admin)@/i;
     const providerMail = /@(?:[a-z0-9-]+\.)?(?:muse\.ai|hark\.com|cue\.im|manus\.im|meta\.com|facebook\.com)$/i;
     const re = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+    // Suprlogs: akun provider Facebook membuka facebook.com sebagai situs
+    // utamanya, bukan host login eksternal Muse. Tanpa cabang ini
+    // statusnya tidak pernah auth walau sesi hidup.
+    // Sinyal sesi: cookie c_user (ID pengguna, terbaca JS).
+    const providerId = (window.__maamProviderId || '').toLowerCase();
+    if (providerId === 'facebook' && (host === 'facebook.com' || host.endsWith('.facebook.com'))) {
+      if (/^\/(login|signin|signup|auth)\b/.test(path) || hasLoginInput) {
+        return JSON.stringify({ auth: false, loggedOut: true, staleSession: false, typed, email: '', avatar: '', quotaText: '', quotaPct: null, quotaDetail: null });
+      }
+      if (/(?:^|;\s*)c_user=\d+/.test(document.cookie || '')) {
+        return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, typed, email: '', avatar: '', quotaText: '', quotaPct: null, quotaDetail: null });
+      }
+      return JSON.stringify({ auth: false, loggedOut: false, staleSession: false, typed, email: '', avatar: '', quotaText: '', quotaPct: null, quotaDetail: null });
+    }
     if (isExtLogin) {
       if (isMetaCenter && document.readyState !== 'loading') {
         const cands = (bodyText.match(re) || []).map((s) => s.toLowerCase()).filter((s) => !bad.test(s) && !s.endsWith('@example.com'));

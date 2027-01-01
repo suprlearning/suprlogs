@@ -17,7 +17,11 @@ esac
 
 cd "$(dirname "$0")"
 export CGO_ENABLED=1
-tags="with_quic,with_utls"
+# with_wireguard wajib: fitur WireGuard per akun (impor .conf) menghasilkan
+# endpoint type=wireguard; tanpa tag ini sing-box seluler menolak start
+# ("WireGuard is not included in this build"). Desktop tidak kena karena
+# sidecar-nya binary resmi sing-box yang sudah menyertakan tag bawaan.
+tags="with_quic,with_utls,with_wireguard"
 flags=(-mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -tags="$tags")
 
 case "$1" in

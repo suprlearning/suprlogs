@@ -41,6 +41,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -997,6 +998,22 @@ class AccountWebActivity : AppCompatActivity() {
                   const r = el.getBoundingClientRect();
                   return r.width > 120 && r.height > 20;
                 });
+                // Suprlogs: akun provider Facebook (atau situs custom
+                // facebook.com) membuka facebook.com sebagai situs utamanya,
+                // bukan host login eksternal Muse. Tanpa cabang ini
+                // statusnya tidak pernah auth walau sesi hidup.
+                // Sinyal sesi: cookie c_user (ID pengguna, terbaca JS).
+                const providerId = (window.__maamProviderId || '').toLowerCase();
+                if ((providerId === 'facebook' || (isCustom && customBase === 'facebook.com')) &&
+                    (host === 'facebook.com' || host.endsWith('.facebook.com'))) {
+                  if (/^\/(login|signin|signup|auth)\b/.test(path) || hasVisibleLoginInput()) {
+                    return makeLoggedOut();
+                  }
+                  if (/(?:^|;\s*)c_user=\d+/.test(document.cookie || '')) {
+                    return JSON.stringify({ auth: true, loggedOut: false, typed, email: '', avatar: '', quotaText: '', quotaPct: null, quotaDetail: '' });
+                  }
+                  return makeLoading();
+                }
                 if (isExternalLoginHost) {
                   if (/^\/(login|signin|signup|auth)\b/.test(path) || hasVisibleLoginInput()) {
                     return makeLoggedOut();
@@ -1824,7 +1841,7 @@ class AccountWebActivity : AppCompatActivity() {
                 ): Boolean {
                     val scheme = request.url?.scheme?.lowercase() ?: ""
                     if (scheme !in setOf("http", "https", "about", "blob", "data")) {
-                        return true
+                        return handleExternalAppScheme(request.url)
                     }
                     if (!request.isForMainFrame) {
                         return false
@@ -2123,7 +2140,7 @@ class AccountWebActivity : AppCompatActivity() {
             ): Boolean {
                 val scheme = request.url?.scheme?.lowercase() ?: ""
                 if (scheme !in setOf("http", "https", "about", "blob", "data")) {
-                    return true
+                    return handleExternalAppScheme(request.url)
                 }
                 if (!request.isForMainFrame) {
                     return false
@@ -2296,10 +2313,13 @@ class AccountWebActivity : AppCompatActivity() {
     )
 
     private fun buildProbeScript(spec: AndroidAccountSessionSpec): String {
+        // Probe butuh konteks provider: facebook.com adalah situs utama akun
+        // Facebook, tapi host login eksternal untuk akun Muse.
+        val providerFlag = "window.__maamProviderId = ${JSONObject.quote(spec.providerId)};"
         val isCustom = spec.providerId != "muse" && spec.providerId != "hark"
-        if (!isCustom) return IDENTITY_PROBE_SCRIPT
+        if (!isCustom) return "$providerFlag\n$IDENTITY_PROBE_SCRIPT"
         val customHost = runCatching { Uri.parse(spec.entryUrl).host?.lowercase().orEmpty() }.getOrDefault("")
-        return "window.__maamIsCustom = true; window.__maamCustomHost = ${JSONObject.quote(customHost)};\n$IDENTITY_PROBE_SCRIPT"
+        return "$providerFlag window.__maamIsCustom = true; window.__maamCustomHost = ${JSONObject.quote(customHost)};\n$IDENTITY_PROBE_SCRIPT"
     }
 
     private fun startIdentityProbeLoop(spec: AndroidAccountSessionSpec) {
@@ -2603,6 +2623,50 @@ class AccountWebActivity : AppCompatActivity() {
         pendingWebPermissionRequest = request
         pendingWebPermissionAllowedResources = targetResources.toTypedArray()
         mediaPermissionLauncher.launch(missingPerms.toTypedArray())
+    }
+
+    // Halaman WhatsApp dari alur koneksi Muse ("Terhubung dengan agen Anda")
+    // tombol "Buka aplikasi"-nya menavigasi ke deep link whatsapp:// atau
+    // intent:// paket WhatsApp. WebView tidak bisa membuka skema itu, dan
+    // sebelumnya navigasinya ditelan diam-diam sehingga tombol terasa mati.
+    // Di sini deep link WhatsApp diteruskan ke aplikasi WhatsApp lewat
+    // Intent sistem; skema lain tetap ditolak. Allowlist sengaja sempit:
+    // hanya skema whatsapp dan intent:// yang paketnya WhatsApp resmi.
+    private fun handleExternalAppScheme(uri: Uri?): Boolean {
+        val scheme = uri?.scheme?.lowercase().orEmpty()
+        val intent: Intent? = when (scheme) {
+            "whatsapp" -> Intent(Intent.ACTION_VIEW, uri)
+            "intent" -> runCatching {
+                Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+            }.getOrNull()?.takeIf {
+                it.`package` == "com.whatsapp" || it.`package` == "com.whatsapp.w4b"
+            }?.apply {
+                // Jangan biarkan intent halaman web membawa komponen/flag
+                // sembarangan; cukup ACTION_VIEW ke paket WhatsApp.
+                component = null
+                flags = 0
+                action = Intent.ACTION_VIEW
+            }
+            else -> null
+        }
+        if (intent == null) return true
+        val opened = runCatching { startActivity(intent) }.isSuccess
+        Toast.makeText(
+            this,
+            if (opened) {
+                AccountSessionLanguage.text(
+                    "正在打开 WhatsApp…连接通常已经建立，返回后在 Muse 连接面板确认即可",
+                    "Membuka WhatsApp… Koneksi biasanya sudah terbentuk; kembali lalu cek panel Koneksi Muse untuk memastikan.",
+                )
+            } else {
+                AccountSessionLanguage.text(
+                    "无法打开 WhatsApp 应用。连接通常已经建立，返回后在 Muse 连接面板确认即可",
+                    "Tidak bisa membuka aplikasi WhatsApp. Koneksi biasanya sudah terbentuk; kembali lalu cek panel Koneksi Muse untuk memastikan.",
+                )
+            },
+            Toast.LENGTH_LONG,
+        ).show()
+        return true
     }
 
     private fun decideMainFrameOverride(

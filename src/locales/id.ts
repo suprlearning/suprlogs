@@ -12,6 +12,7 @@ export const indonesian = {
   "把你的 Muse 与其他人的 Muse 连接起来": "Hubungkan Muse kamu dengan Muse orang lain",
   "Muse Connections 是 Muse 官方功能：把你的 Muse 与其他人的 Muse 连接起来，方便互相协作与共享。在这里选择账号，即可在该账号自己的登录会话中打开 muse.ai/connections。": "Muse Connections adalah fitur resmi Muse untuk menghubungkan Muse kamu dengan Muse orang lain, supaya bisa saling bekerja sama dan berbagi. Pilih akun di sini, halaman muse.ai/connections akan terbuka di sesi login akun itu sendiri.",
   "打开后按页面提示邀请或接受连接即可。Suprlogs 只负责在对应账号中打开官方页面，不保存你的连接数据，也不会自动发送邀请或消息。": "Setelah terbuka, ikuti petunjuk di halaman itu untuk mengundang atau menerima koneksi. Suprlogs hanya membuka halaman resminya di akun yang dipilih, tidak menyimpan data koneksimu, dan tidak mengirim undangan atau pesan otomatis.",
+  "连接 WhatsApp 时如果停在 WhatsApp 的“已与你的智能体连接”页面：那是 WhatsApp 自己的页面，连接通常已经建立。点“打开应用”会尝试打开 WhatsApp 应用；如果没有反应，不用重复连接，返回这里重新打开 Connections 确认状态即可。": "Kalau menghubungkan WhatsApp lalu berhenti di halaman WhatsApp “Terhubung dengan agen Anda”: itu halaman WhatsApp sendiri dan koneksinya biasanya sudah terbentuk. Ketuk “Buka aplikasi” akan mencoba membuka aplikasi WhatsApp; kalau tidak bereaksi, tidak usah mengulang koneksinya, kembali ke sini lalu buka lagi Connections untuk memastikan statusnya.",
   "打开 Connections": "Buka Connections",
   "暂无 Muse 账号，请先添加并登录一个 Muse 账号。": "Belum ada akun Muse. Tambahkan dan login satu akun Muse dulu yah.",
   "轻量模式 · 打开时自动切回网页模式": "Mode ringan · otomatis kembali ke mode web saat dibuka",
@@ -118,6 +119,8 @@ export const indonesian = {
   "网页": "Web",
   "点击打开会话": "Buka percakapan",
   "编辑": "Edit",
+  "编辑名称": "Edit nama",
+  "更多操作": "Menu lainnya",
   "移除": "Hapus",
   "点击接入 OpenAI API 或本地 CLI": "Hubungkan OpenAI API atau CLI lokal",
   "API / CLI 智能体": "Agen API / CLI",
@@ -1578,6 +1581,8 @@ export const indonesian = {
   "尚未导入 WireGuard 节点。导入后勾选节点并保存代理池，再到账号设置里把账号绑定到这个池（可固定到某个地区节点）。": "Belum ada node WireGuard. Setelah impor, centang node-nya dan simpan pool, lalu ikat akun ke pool ini di pengaturan akun (bisa di-pin ke node lokasi tertentu).",
   "未能从配置中解析出 WireGuard 节点": "Tidak ada node WireGuard yang bisa dibaca dari konfigurasi itu",
   "请先粘贴 WireGuard .conf 配置内容": "Tempel dulu isi konfigurasi WireGuard .conf-nya",
+  "所选文件不是 WireGuard .conf 文件：{0}": "File {0} bukan file WireGuard .conf, jadi tidak diimpor. Pilih file berakhiran .conf yah.",
+  "所选文件不是备份文件：{0}": "File {0} bukan file cadangan Suprlogs. Pilih file berakhiran .maam, .suprlogs, atau .json yah.",
   "一键群发": "Broadcast Sekali Klik",
   "一键群发消息": "Broadcast pesan sekali klik",
   "手动触发，同时向所选渠道下的所有已登录账号发送一条消息；未登录渠道自动隐藏。": "Dipicu manual: satu pesan dikirim ke semua akun yang sudah login di channel terpilih. Channel yang belum login disembunyikan otomatis.",
@@ -1684,6 +1689,7 @@ export const indonesian = {
   "这不是 Suprlogs 团队档案 JSON": "Ini bukan JSON profil tim Suprlogs",
   "团队档案已载入草稿：{0} 个技能、{1} 个分工已匹配、{2} 个未匹配。检查后点保存配置才会生效。": "Profil tim dimuat ke draft: {0} skill, {1} peran cocok, {2} tidak cocok. Periksa lalu klik Simpan konfigurasi agar berlaku.",
   "团队档案 JSON 格式无效": "Format JSON profil tim tidak valid",
+  "页面加载时间过长，可能网络不稳定或页面卡住了。请检查网络连接后重试，账号不会丢失。": "Memuat halaman terlalu lama, mungkin jaringan tidak stabil atau halamannya nyangkut. Periksa koneksi internet lalu coba lagi, akunnya tidak akan hilang.",
 };
 
 export const backendExactId: Readonly<Record<string, string>> = {
@@ -2894,4 +2900,8 @@ export const backendExactId: Readonly<Record<string, string>> = {
   "读取浏览器 Cookie 失败": "Gagal membaca Cookie browser",
   "浏览器扩展请求被中断": "Permintaan ke ekstensi browser terhenti",
   "浏览器扩展未响应（请确认已更新并重新加载浏览器伴侣扩展）": "Ekstensi browser tidak merespons. Pastikan ekstensi pendamping sudah diperbarui dan dimuat ulang",
+  "页面加载时间过长，可能网络不稳定或页面卡住了。请检查网络连接后重试，账号不会丢失。": "Memuat halaman terlalu lama, mungkin jaringan tidak stabil atau halamannya nyangkut. Periksa koneksi internet lalu coba lagi, akunnya tidak akan hilang.",
+  "页面加载超时，请检查网络连接后重试": "Memuat halaman kehabisan waktu. Periksa koneksi internet lalu coba lagi.",
+  "页面加载超时，请检查该账号的代理地址和连接": "Memuat halaman kehabisan waktu. Periksa alamat proxy dan koneksi akun ini.",
+  "页面加载失败，请检查该账号的代理地址和连接": "Gagal memuat halaman. Periksa alamat proxy dan koneksi akun ini.",
 };

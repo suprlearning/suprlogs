@@ -514,7 +514,7 @@ impl SessionManager {
           let app_handle = app.clone();
           tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(850)).await;
-            if let Some(probe) = Self::eval_identity_probe(&wv).await {
+            if let Some(probe) = Self::eval_identity_probe(&wv, key.provider_id.as_str()).await {
               if probe.is_auth {
                 let resolved_identity = if !probe.email.is_empty() {
                   Some(probe.email)
@@ -1287,6 +1287,21 @@ impl SessionManager {
     target_dir.join(format!("{stem}-{}", now_ms()))
   }
 
+  /// Halaman WhatsApp dari alur koneksi Muse ("Terhubung dengan agen
+  /// Anda") tombol "Buka aplikasi"-nya menavigasi ke deep link
+  /// whatsapp://. Webview tidak bisa membuka skema itu dan navigasinya
+  /// ditolak diam-diam, jadi tombol terasa mati. Teruskan deep link
+  /// WhatsApp saja ke aplikasi WhatsApp di sistem; skema lain tetap
+  /// ditolak. Mengembalikan true bila URL adalah deep link WhatsApp.
+  #[cfg(desktop)]
+  pub(super) fn open_whatsapp_deep_link(url: &Url) -> bool {
+    if url.scheme() != "whatsapp" {
+      return false;
+    }
+    let _ = open::that_detached(url.as_str());
+    true
+  }
+
   #[cfg(desktop)]
   pub(super) fn has_explicit_download_hint(url: &Url) -> bool {
     if !matches!(url.scheme(), "https" | "http") {
@@ -1638,6 +1653,9 @@ impl SessionManager {
           false
         }
         NavigationDecision::Deny => {
+          if Self::open_whatsapp_deep_link(url) {
+            return false;
+          }
           if Self::has_explicit_download_hint(url) {
             return true;
           }
@@ -1688,6 +1706,9 @@ impl SessionManager {
           return tauri::webview::NewWindowResponse::Deny;
         }
         NavigationDecision::Deny => {
+          if Self::open_whatsapp_deep_link(&url) {
+            return tauri::webview::NewWindowResponse::Deny;
+          }
           if !Self::has_explicit_download_hint(&url) {
             if matches!(url.scheme(), "https" | "http") {
               let _ = open::that_detached(url.as_str());
@@ -1799,6 +1820,9 @@ impl SessionManager {
             false
           }
           NavigationDecision::Deny => {
+            if Self::open_whatsapp_deep_link(nav_url) {
+              return false;
+            }
             let target = Self::unwrap_link_shim_url(nav_url).unwrap_or_else(|| nav_url.clone());
             if Self::is_probable_download_url(&target) {
               return true;
@@ -2016,6 +2040,14 @@ impl SessionManager {
 
   #[cfg(desktop)]
   const INITIAL_PROXY_LOAD_TIMEOUT_MS: u64 = 30_000;
+  // Suprlogs: batas keras muat awal akun TANPA proxy. Sebelumnya watcher
+  // timeout hanya dipasang untuk akun berproxy, jadi akun baru tanpa proxy
+  // yang navigasinya nyangkut (halaman tidak pernah selesai dimuat) akan
+  // muter di layar loading selamanya. Frontend menampilkan pesan error +
+  // tombol coba lagi setelah 45 detik; backend membuang view yang nyangkut
+  // setelah batas ini dan kembali ke halaman pengelolaan dengan pemberitahuan.
+  #[cfg(desktop)]
+  const INITIAL_LOAD_TIMEOUT_MS: u64 = 90_000;
 
   #[cfg(desktop)]
   fn spawn_fg_early_paint_probe(
@@ -2028,7 +2060,7 @@ impl SessionManager {
   ) {
     let mgr = Arc::clone(self);
     tauri::async_runtime::spawn(async move {
-      for wait_ms in [2500_u64, 2000_u64, 2500_u64, 3000_u64, 4000_u64, 5000_u64] {
+      for wait_ms in [2500_u64, 2000_u64, 2500_u64, 3000_u64, 4000_u64, 5000_u64, 6000_u64, 8000_u64, 10000_u64] {
         tokio::time::sleep(std::time::Duration::from_millis(wait_ms)).await;
         let probe_target = {
           let locked = mgr.inner.lock().await;
@@ -2153,7 +2185,7 @@ impl SessionManager {
         let key = key.clone();
         tauri::async_runtime::spawn(async move {
           mgr
-            .fail_initial_proxy_load(
+            .fail_initial_load(
               &app,
               key,
               view_instance_id,
@@ -2191,7 +2223,7 @@ impl SessionManager {
                 .await;
             }
             Err(()) => {
-              mgr.fail_initial_proxy_load(
+              mgr.fail_initial_load(
                 &app,
                 key,
                 view_instance_id,
@@ -2228,8 +2260,13 @@ impl SessionManager {
       Arc::clone(load_gen),
     );
 
-    if uses_proxy {
-      let deadline_ms = now_ms().saturating_add(Self::INITIAL_PROXY_LOAD_TIMEOUT_MS);
+    {
+      let timeout_ms = if uses_proxy {
+        Self::INITIAL_PROXY_LOAD_TIMEOUT_MS
+      } else {
+        Self::INITIAL_LOAD_TIMEOUT_MS
+      };
+      let deadline_ms = now_ms().saturating_add(timeout_ms);
       {
         let mut locked = self.inner.lock().await;
         if let Some(entry) = locked.warm_pool.get_mut(key) {
@@ -2266,9 +2303,7 @@ impl SessionManager {
           let (deadline, wv_label, alive_flag) = state;
           let now = now_ms();
           if deadline > now {
-            let sleep_ms = (deadline - now)
-              .min(Self::INITIAL_PROXY_LOAD_TIMEOUT_MS)
-              .max(50);
+            let sleep_ms = (deadline - now).min(timeout_ms).max(50);
             tokio::time::sleep(std::time::Duration::from_millis(sleep_ms)).await;
             continue;
           }
@@ -2299,11 +2334,15 @@ impl SessionManager {
             }
           }
           mgr
-            .fail_initial_proxy_load(
+            .fail_initial_load(
               &app,
               key,
               view_instance_id,
-              "页面加载超时，请检查该账号的代理地址和连接",
+              if uses_proxy {
+                "页面加载超时，请检查该账号的代理地址和连接"
+              } else {
+                "页面加载超时，请检查网络连接后重试"
+              },
             )
             .await;
           return;
@@ -2314,7 +2353,7 @@ impl SessionManager {
   }
 
   #[cfg(desktop)]
-  pub(super) async fn fail_initial_proxy_load(
+  pub(super) async fn fail_initial_load(
     &self,
     app: &AppHandle,
     key: AccountKey,
@@ -4205,7 +4244,7 @@ impl SessionManager {
         if !still_needed {
           break;
         }
-        let Some(probe) = Self::eval_identity_probe(&temp_wv).await else {
+        let Some(probe) = Self::eval_identity_probe(&temp_wv, key.provider_id.as_str()).await else {
           continue;
         };
         if probe.logged_out {
@@ -4297,7 +4336,7 @@ impl SessionManager {
 
         if let Some(p_label) = popup_label {
           if let Some(p_wv) = app.get_webview(&p_label) {
-            if let Some(probe) = Self::eval_identity_probe(&p_wv).await {
+            if let Some(probe) = Self::eval_identity_probe(&p_wv, key.provider_id.as_str()).await {
               let popup_hint = if !probe.email.is_empty() {
                 Some(probe.email)
               } else if !probe.typed.is_empty() {
@@ -4326,7 +4365,7 @@ impl SessionManager {
           }
           break;
         };
-        let Some(probe) = Self::eval_identity_probe(&main_wv).await else {
+        let Some(probe) = Self::eval_identity_probe(&main_wv, key.provider_id.as_str()).await else {
           next_delay_ms = Some(if tick_count < 6 { 800 } else { 6500 });
           continue;
         };
@@ -4510,12 +4549,22 @@ impl SessionManager {
   }
 
   #[cfg(desktop)]
-  pub(super) async fn eval_identity_probe(webview: &tauri::Webview) -> Option<DesktopProbeResult> {
+  pub(super) async fn eval_identity_probe(
+    webview: &tauri::Webview,
+    provider_id: &str,
+  ) -> Option<DesktopProbeResult> {
     let (tx, rx) = tokio::sync::oneshot::channel::<String>();
     let tx_cell = Arc::new(std::sync::Mutex::new(Some(tx)));
     let tx_inner = Arc::clone(&tx_cell);
+    // Probe butuh konteks provider: facebook.com adalah situs utama akun
+    // Facebook, tapi host login eksternal untuk akun Muse.
+    let probe_js = format!(
+      "window.__maamProviderId = {};\n{}",
+      serde_json::json!(provider_id),
+      IDENTITY_PROBE_JS
+    );
     webview
-      .eval_with_callback(IDENTITY_PROBE_JS, move |raw| {
+      .eval_with_callback(&probe_js, move |raw| {
         if let Some(sender) = tx_inner.lock().unwrap().take() {
           let _ = sender.send(raw);
         }

@@ -18,3 +18,12 @@ Catatan:
 - Akun yang sedang memakai mode ringan akan dialihkan kembali ke mode web
   saat Connections dibuka, karena mode ringan tidak punya webview.
 - Bila akun belum login, halaman akan meminta login dulu di sesi akun itu.
+- Menghubungkan WhatsApp bisa berhenti di halaman WhatsApp sendiri
+  ("Terhubung dengan agen Anda") dengan tombol **Buka aplikasi**. Halaman
+  itu milik WhatsApp, bukan Suprlogs, dan koneksinya biasanya sudah
+  terbentuk saat halaman itu muncul. Tombolnya menavigasi ke deep link
+  `whatsapp://` yang tidak bisa dibuka webview; Suprlogs meneruskan deep
+  link WhatsApp itu ke aplikasi WhatsApp di perangkat (Android dan
+  desktop). Kalau aplikasi WhatsApp tidak terpasang atau tombol tetap
+  tidak bereaksi, jangan mengulang proses koneksinya: kembali ke panel
+  Koneksi Muse dan buka lagi Connections untuk memastikan statusnya.

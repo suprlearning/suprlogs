@@ -1934,6 +1934,7 @@ const ICON_PLUS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" s
 const ICON_GRIP_SIX = `<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>`;
 const ICON_CHAT_BUBBLE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`;
 const ICON_MORE_DOTS = `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`;
+const ICON_MORE_VERTICAL = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>`;
 const ICON_CHEVRON_DOWN = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
 const ICON_CHEVRON_RIGHT = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
 const ICON_COMMUNITY = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v7h-6"/></svg>`;
@@ -2403,12 +2404,43 @@ function scheduleProactivePrewarm(state: ManagerSnapshot): void {
 let modal: ModalMode = { kind: "none" };
 let modalReturnStack: ModalMode[] = [];
 let optimisticSwitching: AccountKey | null = null;
+// Suprlogs: batas waktu layar loading buka/tambah akun. Kalau lewat 45 detik
+// halaman akun belum juga tampil, tampilkan pesan error + tombol coba lagi
+// alih-alih muter selamanya (backend membuang view nyangkut di 90 detik).
+const SWITCHING_LOAD_TIMEOUT_MS = 45_000;
+let switchingWatch: { key: string; sinceMs: number; timedOut: boolean } | null = null;
+let switchingWatchTimer: number | null = null;
+
+function ensureSwitchingWatch(key: AccountKey): boolean {
+  const id = `${key.providerId}:${key.uuid}`;
+  if (!switchingWatch || switchingWatch.key !== id) {
+    switchingWatch = { key: id, sinceMs: Date.now(), timedOut: false };
+    if (switchingWatchTimer !== null) window.clearTimeout(switchingWatchTimer);
+    switchingWatchTimer = window.setTimeout(() => {
+      if (switchingWatch && switchingWatch.key === id && !switchingWatch.timedOut) {
+        switchingWatch.timedOut = true;
+        render();
+      }
+    }, SWITCHING_LOAD_TIMEOUT_MS);
+  }
+  return switchingWatch.timedOut;
+}
+
+function clearSwitchingWatch(): void {
+  switchingWatch = null;
+  if (switchingWatchTimer !== null) {
+    window.clearTimeout(switchingWatchTimer);
+    switchingWatchTimer = null;
+  }
+}
 let busy = false;
 let viewMode: "provider" | "groups" = "provider";
 let mobileGroupListOpen = false;
 type MobileTab = "messages" | "contacts" | "me";
 let mobileTab: MobileTab = "messages";
 let mobileQuickMenuOpen = false;
+// Suprlogs: menu titik tiga per baris akun di daftar Pesan mobile (akses Edit nama).
+let mobileAccountMenuKey: string | null = null;
 let mobileContactQuery = "";
 let mobileMessagesQuery = "";
 let mobileGroupToolsOpen = false;
@@ -7521,7 +7553,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           </div>
           <div class="sync-section">
             <div class="sync-section-title">${tHtml("导入并解密备份")}</div>
-            <div class="sync-file-picker-row"><label class="btn sync-file-picker-btn" for="sync-file-picker">${tHtml("选择备份文件")}</label><span class="sync-file-picker-name">${escapeHtml(modal.fileImportFileName || t("未选择任何文件"))}</span><input id="sync-file-picker" class="sync-file-input" type="file" accept=".suprlogs,.maam,.json,application/json,text/plain" ${busyAny ? "disabled" : ""} hidden /></div>
+            <div class="sync-file-picker-row"><label class="btn sync-file-picker-btn" for="sync-file-picker">${tHtml("选择备份文件")}</label><span class="sync-file-picker-name">${escapeHtml(modal.fileImportFileName || t("未选择任何文件"))}</span><input id="sync-file-picker" class="sync-file-input" type="file" accept="*/*" ${busyAny ? "disabled" : ""} hidden /></div>
             ${modal.fileImportFileName ? `<div class="modal-hint">${tHtml("已读取文件：{0}", escapeHtml(modal.fileImportFileName))}</div>` : ""}
             <textarea id="sync-file-import-json" class="modal-textarea compact-cookie-textarea" rows="3" placeholder="${tHtml("或直接在此粘贴 .maam 加密备份全文")}" spellcheck="false" ${busyAny ? "disabled" : ""}>${escapeHtml(modal.fileImportJsonDraft)}</textarea>
             <div class="sync-inline-row">
@@ -7535,7 +7567,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <div class="sync-ops-row">
               <button id="meta-export-btn" class="btn primary" type="button" ${busyAny ? "disabled" : ""}>${tHtml("导出 JSON")}</button>
               <label class="btn sync-file-picker-btn" for="meta-import-picker">${tHtml("选择 JSON 文件")}</label>
-              <input id="meta-import-picker" class="sync-file-input" type="file" accept=".json,application/json,text/plain" ${busyAny ? "disabled" : ""} hidden />
+              <input id="meta-import-picker" class="sync-file-input" type="file" accept=".json,application/json,text/plain,application/octet-stream" ${busyAny ? "disabled" : ""} hidden />
             </div>
             <textarea id="meta-import-json" class="modal-textarea compact-cookie-textarea" rows="3" placeholder="${tHtml("或在此粘贴导出的 JSON 全文")}" spellcheck="false" ${busyAny ? "disabled" : ""}>${escapeHtml(modal.metaImportDraft ?? "")}</textarea>
             <div class="sync-inline-row">
@@ -8885,7 +8917,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <span class="skill-presets-label">${tHtml("AI 团队档案：")}</span>
             <button id="modal-team-profile-export-btn" class="mini-btn" type="button" ${saving ? "disabled" : ""}>${tHtml("导出团队档案 JSON")}</button>
             <label class="mini-btn" for="modal-team-profile-picker">${tHtml("导入团队档案")}</label>
-            <input id="modal-team-profile-picker" class="sync-file-input" type="file" accept=".json,application/json,text/plain" ${saving ? "disabled" : ""} hidden />
+            <input id="modal-team-profile-picker" class="sync-file-input" type="file" accept=".json,application/json,text/plain,application/octet-stream" ${saving ? "disabled" : ""} hidden />
           </div>
           <div class="modal-hint">${tHtml("团队档案只含共享上下文、共享技能与成员分工（按名称匹配），不含 Cookie、令牌、密码或会话链接。换账号或换设备时导入到新群聊，检查后再保存。")}</div>
           ${kModal.profileMsg ? `<div class="modal-hint" role="status">${escapeHtml(kModal.profileMsg)}</div>` : ""}
@@ -9589,7 +9621,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                       <div class="update-error-box pool-sub-error" role="alert">${tHtml("警告：.conf 文件包含 PrivateKey 私钥，等于钥匙，不要分享给任何人。私钥会像代理密码一样保存在本机，并随加密同步一起同步。")}</div>
                       <div class="sync-inline-row">
                         <label class="btn mini-test-btn" for="pool-wg-file-picker">${tHtml("选择 .conf 文件")}</label>
-                        <input id="pool-wg-file-picker" class="sync-file-input" type="file" accept=".conf,text/plain" multiple ${busyPool ? "disabled" : ""} hidden />
+                        <input id="pool-wg-file-picker" class="sync-file-input" type="file" accept="*/*" multiple ${busyPool ? "disabled" : ""} hidden />
                       </div>
                       <textarea id="pool-wg-input" class="modal-input pool-textarea" rows="5" placeholder="[Interface]&#10;PrivateKey = ...&#10;Address = 10.14.0.2/32&#10;DNS = 10.14.0.1&#10;&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = sg.example.com:51820&#10;AllowedIPs = 0.0.0.0/0, ::/0" spellcheck="false" ${busyPool ? "disabled" : ""}>${escapeHtml(ppModal.wgDraft ?? "")}</textarea>
                       <div class="sync-inline-row">
@@ -10040,6 +10072,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <div class="modal-title">${tHtml("Muse 连接")}</div>
           <div class="modal-desc">${tHtml("Muse Connections 是 Muse 官方功能：把你的 Muse 与其他人的 Muse 连接起来，方便互相协作与共享。在这里选择账号，即可在该账号自己的登录会话中打开 muse.ai/connections。")}</div>
           <div class="modal-hint">${tHtml("打开后按页面提示邀请或接受连接即可。Suprlogs 只负责在对应账号中打开官方页面，不保存你的连接数据，也不会自动发送邀请或消息。")}</div>
+          <div class="modal-hint">${tHtml("连接 WhatsApp 时如果停在 WhatsApp 的“已与你的智能体连接”页面：那是 WhatsApp 自己的页面，连接通常已经建立。点“打开应用”会尝试打开 WhatsApp 应用；如果没有反应，不用重复连接，返回这里重新打开 Connections 确认状态即可。")}</div>
           ${
             museAccs.length === 0
               ? `<div class="modal-hint">${tHtml("暂无 Muse 账号，请先添加并登录一个 Muse 账号。")}</div>`
@@ -10839,6 +10872,14 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
                     ? `<button class="wx-mob-del-btn" data-provider-id="${escapeHtml(acc.providerId)}" data-remove-uuid="${escapeHtml(acc.uuid)}" title="${tHtml("移除该账号")}" type="button">${ICON_TRASH}</button>`
                     : ""
                 }
+                <span class="mob-acc-menu-wrap">
+                  <button class="mob-acc-menu-btn" data-mob-acc-menu="${escapeHtml(id)}" title="${tHtml("更多操作")}" aria-label="${tHtml("更多操作")}" aria-haspopup="menu" aria-expanded="${mobileAccountMenuKey === id}" type="button">${ICON_MORE_VERTICAL}</button>
+                  ${
+                    mobileAccountMenuKey === id
+                      ? `<span class="mob-acc-menu-backdrop" data-mob-acc-menu-backdrop="1"></span><span class="mob-acc-menu" role="menu"><button class="mob-acc-menu-item" data-provider-id="${escapeHtml(acc.providerId)}" data-rename-uuid="${escapeHtml(acc.uuid)}" role="menuitem" type="button">${ICON_EDIT}<span>${tHtml("编辑名称")}</span></button></span>`
+                      : ""
+                  }
+                </span>
               </span>
             </div>
             ${renderSidebarQuotaStrip(acc, sidebarQuota)}
@@ -12657,6 +12698,7 @@ function renderRightStage(state: ManagerSnapshot, provider: ProviderInfo): strin
     const targetName = switchingAcc
       ? localizeAccountAlias(switchingAcc.alias)
       : localizeProviderShortName(provider);
+    const loadTimedOut = ensureSwitchingWatch(switchingKey);
     return `
       <main class="right-placeholder">
         <div class="stage-card">
@@ -12667,11 +12709,19 @@ function renderRightStage(state: ManagerSnapshot, provider: ProviderInfo): strin
           <div class="placeholder-title">${tHtml("正在加载「{0}」", escapeHtml(targetName))}</div>
           ${renderLoadingStepsHtml(state, localizeProviderShortName(provider))}
           <div class="placeholder-desc">${tHtml("首次打开正在渲染 {0} 页面，加载完成后再次切换将瞬间直达…", escapeHtml(localizeProviderShortName(provider)))}</div>
-          <div class="progress-track"><div class="progress-bar"></div></div>
+          ${
+            loadTimedOut
+              ? `<div class="update-error-box" role="alert">${tHtml("页面加载时间过长，可能网络不稳定或页面卡住了。请检查网络连接后重试，账号不会丢失。")}</div>
+                 <div class="cue-stage-actions">
+                   <button id="switching-retry-btn" class="btn primary" type="button" data-provider-id="${escapeHtml(switchingKey.providerId)}" data-uuid="${escapeHtml(switchingKey.uuid)}">${tHtml("重试")}</button>
+                 </div>`
+              : `<div class="progress-track"><div class="progress-bar"></div></div>`
+          }
         </div>
       </main>
     `;
   }
+  clearSwitchingWatch();
 
   if (state.activeAccount?.providerId === "api" || state.activeAccount?.providerId === "cli") {
     const activeExt = (state.externalAgents ?? []).find(
@@ -15094,6 +15144,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       if (!next || mobileTab === next) return;
       mobileTab = next;
       mobileQuickMenuOpen = false;
+      mobileAccountMenuKey = null;
       mobileGroupToolsOpen = false;
       mobileGroupListOpen = true;
       render();
@@ -15123,6 +15174,22 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#mobile-quick-backdrop")?.addEventListener("click", () => {
     mobileQuickMenuOpen = false;
+    rerenderPreservingScroll();
+  });
+
+  document.querySelectorAll<HTMLElement>("[data-mob-acc-menu]").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const key = btn.dataset.mobAccMenu;
+      if (!key) return;
+      mobileAccountMenuKey = mobileAccountMenuKey === key ? null : key;
+      rerenderPreservingScroll();
+    });
+  });
+
+  document.querySelector("[data-mob-acc-menu-backdrop]")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    mobileAccountMenuKey = null;
     rerenderPreservingScroll();
   });
 
@@ -18531,7 +18598,17 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     if (cur.kind !== "sync") return;
     const inputEl = ev.currentTarget as HTMLInputElement;
     const file = inputEl.files?.[0];
+    // Reset so picking the same file again still fires change.
+    inputEl.value = "";
     if (!file) return;
+    // The picker accepts */* because Android has no MIME type for
+    // .maam/.suprlogs and greys those files out under any accept filter,
+    // so the extension is validated here instead.
+    if (!/\.(maam|suprlogs|json)$/i.test(file.name)) {
+      cur.error = t("所选文件不是备份文件：{0}", file.name);
+      render();
+      return;
+    }
     try {
       const text = await file.text();
       if (modal !== cur) return;
@@ -19227,12 +19304,13 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
     const importWireguardTexts = async (
       cur: Extract<typeof modal, { kind: "proxy-pool" }>,
-      items: { name?: string; text: string }[]
+      items: { name?: string; text: string }[],
+      initialErrors: string[] = []
     ) => {
       cur.wgImporting = true;
       cur.wgError = undefined;
       render();
-      const errors: string[] = [];
+      const errors: string[] = [...initialErrors];
       try {
         for (const item of items) {
           try {
@@ -19289,15 +19367,26 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       .querySelector<HTMLInputElement>("#pool-wg-file-picker")
       ?.addEventListener("change", async (ev) => {
         const cur = modal;
-        const files = [...((ev.currentTarget as HTMLInputElement).files ?? [])];
+        const inputEl = ev.currentTarget as HTMLInputElement;
+        const files = [...(inputEl.files ?? [])];
+        // Reset so picking the same file again still fires change.
+        inputEl.value = "";
         if (cur.kind !== "proxy-pool" || files.length === 0) return;
+        // The picker accepts */* because Android has no MIME type for .conf
+        // and greys those files out under any accept filter, so the
+        // extension is validated here instead; content is still validated
+        // by the WireGuard parser in importWireguardTexts.
+        const confFiles = files.filter((file) => /\.conf$/i.test(file.name));
+        const rejected = files
+          .filter((file) => !/\.conf$/i.test(file.name))
+          .map((file) => t("所选文件不是 WireGuard .conf 文件：{0}", file.name));
         const items = await Promise.all(
-          files.map(async (file) => ({
+          confFiles.map(async (file) => ({
             name: file.name.replace(/\.conf$/i, ""),
             text: await file.text(),
           }))
         );
-        void importWireguardTexts(cur, items);
+        void importWireguardTexts(cur, items, rejected);
       });
     document.querySelector("#pool-sub-select-matched-btn")?.addEventListener("click", () => {
       if (modal.kind !== "proxy-pool") return;
@@ -20077,6 +20166,14 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       rerenderPreservingScroll();
     });
 
+    document.querySelector<HTMLButtonElement>("#switching-retry-btn")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      const pid = btn.dataset.providerId as ProviderId | undefined;
+      const uuid = btn.dataset.uuid;
+      if (!pid || !uuid) return;
+      clearSwitchingWatch();
+      await callCommand("switch_account", { providerId: pid, uuid }, { providerId: pid, uuid });
+    });
     document.querySelector("#cue-cancel-waiting-btn")?.addEventListener("click", async () => {
       try {
         snapshot = await invoke<ManagerSnapshot>("cancel_cue_browser_waiting", {
@@ -20674,6 +20771,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const targetPid = resolveElementProviderId(btn, provider.id);
       const acc = state.accounts.find((a) => a.providerId === targetPid && a.uuid === uuid);
       if (acc) {
+        mobileAccountMenuKey = null;
         await setModal({
           kind: "rename",
           account: acc,
@@ -20918,6 +21016,9 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         (ev.target as HTMLElement | null)?.closest(".reorder-stack, .mob-drag-handle, [data-desktop-pin-id]") ||
         Date.now() < suppressMobileRowClickUntilMs
       ) {
+        return;
+      }
+      if ((ev.target as HTMLElement | null)?.closest(".mob-acc-menu-wrap")) {
         return;
       }
       clearHoverPrewarmTimer();
