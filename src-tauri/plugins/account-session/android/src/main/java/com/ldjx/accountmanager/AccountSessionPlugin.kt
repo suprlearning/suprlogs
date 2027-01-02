@@ -200,6 +200,11 @@ class HttpRequestArgs {
 }
 
 @InvokeArg
+class UpdateDownloadServiceArgs {
+    var percent: Int = -1
+}
+
+@InvokeArg
 class DownloadApkArgs {
     var url: String = ""
     var sha256: String? = null
@@ -1190,6 +1195,29 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.reject(t.message ?: AccountSessionLanguage.text("无法打开扫码界面", "Could not open the QR scanner"))
             }
         }
+    }
+
+    // Foreground service unduhan pembaruan (0.8.9). Dipanggil Rust sebelum
+    // unduhan APK dimulai, diperbarui persennya selama unduhan, dan
+    // dihentikan sesudahnya. Best effort: kegagalan di sini tidak boleh
+    // menggagalkan unduhan, jadi selalu resolve.
+    @Command
+    fun startUpdateDownloadService(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(UpdateDownloadServiceArgs::class.java)
+            UpdateDownloadService.start(activity, args.percent)
+        } catch (_: Throwable) {
+        }
+        invoke.resolve(JSObject())
+    }
+
+    @Command
+    fun stopUpdateDownloadService(invoke: Invoke) {
+        try {
+            UpdateDownloadService.stop(activity)
+        } catch (_: Throwable) {
+        }
+        invoke.resolve(JSObject())
     }
 
     private fun computeSha256Hex(file: File): String {

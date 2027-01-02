@@ -250,30 +250,7 @@ fn select_github_asset<'a>(assets: &'a [GithubAsset], platform: &str) -> Option<
           .iter()
           .find(|a| a.name.to_ascii_lowercase().ends_with(".exe"))
       }),
-    // Sejak 0.8.7 release juga memuat APK split arm64
-    // (suprlogs-android-arm64-release.apk). Updater in-app tidak tahu ABI
-    // perangkat dari sini, jadi selalu pilih universal; arm64 hanya untuk
-    // unduhan manual. Jangan sampai find("-release.apk") mengambil arm64
-    // untuk perangkat 32-bit.
-    "android" => assets
-      .iter()
-      .find(|a| {
-        a.name
-          .to_ascii_lowercase()
-          .ends_with("universal-release.apk")
-      })
-      .or_else(|| {
-        assets.iter().find(|a| {
-          let name = a.name.to_ascii_lowercase();
-          name.ends_with("-release.apk") && !name.contains("arm64")
-        })
-      })
-      .or_else(|| {
-        assets.iter().find(|a| {
-          let name = a.name.to_ascii_lowercase();
-          name.ends_with(".apk") && !name.contains("arm64")
-        })
-      }),
+    "android" => select_android_asset(assets, std::env::consts::ARCH),
     "ios" => assets
       .iter()
       .find(|a| a.name.to_ascii_lowercase().ends_with("-ios-unsigned.ipa"))
@@ -284,6 +261,47 @@ fn select_github_asset<'a>(assets: &'a [GithubAsset], platform: &str) -> Option<
       }),
     _ => None,
   }
+}
+
+/// Pilih APK Android sesuai arsitektur proses yang sedang berjalan.
+///
+/// `std::env::consts::ARCH` adalah arsitektur biner native yang dimuat
+/// Android untuk proses ini, jadi ia mencerminkan ABI perangkat secara
+/// andal: APK universal memuat library arm64-v8a, sehingga di HP 64-bit
+/// proses berjalan sebagai "aarch64" dan aman menerima APK split arm64
+/// (~72 MB, bukan universal ~278 MB). Di HP 32-bit proses berjalan
+/// sebagai "arm", di emulator/Chromebook x86 sebagai "x86"/"x86_64" —
+/// semuanya tetap menerima universal. Arsitektur tak dikenal juga jatuh
+/// ke universal. Kalau asset arm64 tidak ada di release (release lama),
+/// universal tetap dipilih sebagai cadangan.
+fn select_android_asset<'a>(assets: &'a [GithubAsset], arch: &str) -> Option<&'a GithubAsset> {
+  if arch == "aarch64" {
+    if let Some(arm64) = assets.iter().find(|a| {
+      let name = a.name.to_ascii_lowercase();
+      name.contains("arm64") && name.ends_with(".apk")
+    }) {
+      return Some(arm64);
+    }
+  }
+  assets
+    .iter()
+    .find(|a| {
+      a.name
+        .to_ascii_lowercase()
+        .ends_with("universal-release.apk")
+    })
+    .or_else(|| {
+      assets.iter().find(|a| {
+        let name = a.name.to_ascii_lowercase();
+        name.ends_with("-release.apk") && !name.contains("arm64")
+      })
+    })
+    .or_else(|| {
+      assets.iter().find(|a| {
+        let name = a.name.to_ascii_lowercase();
+        name.ends_with(".apk") && !name.contains("arm64")
+      })
+    })
 }
 
 fn extract_sha256_digest(raw: Option<&str>) -> Option<String> {
@@ -642,6 +660,7 @@ fn map_android_download_error(raw: &str) -> String {
   let contains_any = |needles: &[&str]| needles.iter().any(|n| lower.contains(n));
   if contains_any(&[
     "socketexception",
+    "error sending request",
     "connection abort",
     "connection reset",
     "broken pipe",
@@ -719,8 +738,15 @@ async fn download_apk_resumable(
   use std::io::{Read, Write};
   use tauri::Manager;
 
-  // Percobaan awal + 3x retry dengan backoff 2/5/10 detik.
-  const MAX_ATTEMPTS: u32 = 4;
+  // Percobaan awal + 9x retry, backoff 2/5/10/20/30 detik lalu 30 detik.
+  // Jendela retry sengaja panjang (~3 menit): saat aplikasi dipindah ke
+  // latar, Android bisa membekukan jaringan/proses sesaat; retry yang
+  // terlalu singkat habis selagi di latar lalu error tampil ke pengguna
+  // (keluhan 0.8.7->0.8.8 "error kalau tab-nya pindah"). Dengan jendela
+  // panjang + foreground service, unduhan lanjut sendiri begitu jaringan
+  // kembali, tanpa pengguna mengetuk ulang. Resume Range membuat setiap
+  // percobaan melanjutkan dari posisi terakhir.
+  const MAX_ATTEMPTS: u32 = 10;
 
   let cache_root = app
     .path()
@@ -770,8 +796,22 @@ async fn download_apk_resumable(
     std::fs::metadata(part_path).map(|m| m.len()).unwrap_or(0)
   };
 
-  let client = build_http_client(user_agent, 600)
-    .map_err(|e| format!("Tidak bisa menyiapkan pengunduh: {}", map_android_download_error(&e)))?;
+  // Klien unduhan tanpa timeout total: timeout total 600 detik bisa
+  // membunuh unduhan besar di jaringan lambat. Yang dijaga hanya jeda
+  // antar-chunk (read_timeout 60 detik) dan koneksi awal (15 detik);
+  // chunk yang macet >60 detik dianggap putus dan di-retry dengan resume.
+  let client = crate::platform::new_reqwest_client_builder()
+    .user_agent(user_agent)
+    .connect_timeout(std::time::Duration::from_secs(15))
+    .read_timeout(std::time::Duration::from_secs(60))
+    .redirect(reqwest::redirect::Policy::limited(10))
+    .build()
+    .map_err(|e| {
+      format!(
+        "Tidak bisa menyiapkan pengunduh: {}",
+        map_android_download_error(&e.to_string())
+      )
+    })?;
 
   let mut last_error = "Unduhan pembaruan gagal.".to_string();
 
@@ -780,7 +820,9 @@ async fn download_apk_resumable(
       let backoff_secs = match attempt {
         2 => 2,
         3 => 5,
-        _ => 10,
+        4 => 10,
+        5 => 20,
+        _ => 30,
       };
       emit_progress(
         app,
@@ -961,6 +1003,7 @@ async fn download_apk_resumable(
     let mut stream_error: Option<String> = None;
     let mut last_emit = std::time::Instant::now();
     let mut last_percent: Option<u8> = None;
+    let mut last_notified_percent: Option<u8> = None;
     loop {
       match resp.chunk().await {
         Ok(Some(chunk)) => {
@@ -980,6 +1023,16 @@ async fn download_apk_resumable(
             last_emit = std::time::Instant::now();
             last_percent = pct;
             emit_progress(app, "downloading", downloaded, total, pct, "Mengunduh pembaruan...");
+          }
+          // Perbarui persen di notifikasi foreground service, hanya saat
+          // persen berubah supaya tidak membanjiri plugin.
+          if pct.is_some() && pct != last_notified_percent {
+            last_notified_percent = pct;
+            let app_clone = app.clone();
+            let percent = pct.unwrap_or(0) as i32;
+            tauri::async_runtime::spawn(async move {
+              crate::platform::mobile::start_update_download_service(&app_clone, percent).await;
+            });
           }
         }
         Ok(None) => break,
@@ -1327,6 +1380,9 @@ pub async fn download_and_install_update(
     // lalu serahkan ke plugin Kotlin hanya untuk membuka pemasang sistem.
     // SHA hasil unduhan diteruskan supaya plugin memakai file yang sudah ada
     // (canReuse) dan tidak mengunduh ulang.
+    // Foreground service + notifikasi progres (0.8.9) supaya unduhan
+    // tidak mati saat pengguna pindah aplikasi atau layar mati.
+    crate::platform::mobile::start_update_download_service(app, -1).await;
     let downloaded_sha = match download_apk_resumable(
       app,
       validated_url.as_str(),
@@ -1338,10 +1394,12 @@ pub async fn download_and_install_update(
     {
       Ok(hex) => hex,
       Err(err) => {
+        crate::platform::mobile::stop_update_download_service(app).await;
         emit_progress(app, "error", 0, None, None, &err);
         return Err(err);
       }
     };
+    crate::platform::mobile::stop_update_download_service(app).await;
     let res = crate::platform::mobile::download_and_install_apk(
       app,
       validated_url.as_str(),
@@ -1653,22 +1711,54 @@ mod tests {
     }
   }
 
-  #[test]
-  fn android_asset_prefers_universal_over_arm64_split() {
+  fn release_assets() -> Vec<GithubAsset> {
     // Urutan asset dari GitHub API tidak dijamin; arm64 bisa muncul duluan.
-    let assets = vec![
+    vec![
       asset("suprlogs-android-arm64-release.apk"),
       asset("suprlogs-android-universal-release.apk"),
       asset("suprlogs-windows-x64-setup.exe"),
-    ];
-    let picked = select_github_asset(&assets, "android").expect("asset android");
+    ]
+  }
+
+  #[test]
+  fn android_arm64_device_gets_arm64_split() {
+    let assets = release_assets();
+    let picked = select_android_asset(&assets, "aarch64").expect("asset android");
+    assert_eq!(picked.name, "suprlogs-android-arm64-release.apk");
+  }
+
+  #[test]
+  fn android_32bit_and_unknown_arch_get_universal() {
+    let assets = release_assets();
+    for arch in ["arm", "x86", "x86_64", "riscv64", ""] {
+      let picked = select_android_asset(&assets, arch).expect("asset android");
+      assert_eq!(
+        picked.name, "suprlogs-android-universal-release.apk",
+        "arch {arch}"
+      );
+    }
+  }
+
+  #[test]
+  fn android_arm64_falls_back_to_universal_without_split() {
+    let assets = vec![asset("suprlogs-android-universal-release.apk")];
+    let picked = select_android_asset(&assets, "aarch64").expect("asset android");
     assert_eq!(picked.name, "suprlogs-android-universal-release.apk");
   }
 
   #[test]
   fn android_asset_never_falls_back_to_arm64_only() {
     let assets = vec![asset("suprlogs-android-arm64-release.apk")];
-    assert!(select_github_asset(&assets, "android").is_none());
+    assert!(select_android_asset(&assets, "arm").is_none());
+  }
+
+  #[test]
+  fn android_error_mapping_covers_reqwest_send_failure() {
+    // Error persis dari keluhan 0.8.7->0.8.8 saat pindah aplikasi.
+    let mapped = map_android_download_error(
+      "error sending request for url (https://github.com/suprlearning/suprlogs/releases/download/v0.8.8/suprlogs-android-universal-release.apk)",
+    );
+    assert!(mapped.contains("Koneksi terputus"), "{mapped}");
   }
 
   #[test]

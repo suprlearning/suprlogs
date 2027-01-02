@@ -565,3 +565,27 @@ pub async fn download_and_install_apk(
     .await
     .map_err(|e| e.to_string())
 }
+
+/// Foreground service unduhan pembaruan Android (0.8.9): menjaga proses
+/// tetap hidup saat pengguna pindah aplikasi/layar mati selama APK
+/// pembaruan diunduh. Best effort — kegagalan tidak menggagalkan unduhan.
+#[cfg(target_os = "android")]
+pub async fn start_update_download_service(app: &AppHandle, percent: i32) {
+  let bridge = app.state::<MobileSessionBridge<tauri::Wry>>();
+  let _: Result<serde_json::Value, _> = bridge
+    .0
+    .run_mobile_plugin_async(
+      "startUpdateDownloadService",
+      serde_json::json!({ "percent": percent }),
+    )
+    .await;
+}
+
+#[cfg(target_os = "android")]
+pub async fn stop_update_download_service(app: &AppHandle) {
+  let bridge = app.state::<MobileSessionBridge<tauri::Wry>>();
+  let _: Result<serde_json::Value, _> = bridge
+    .0
+    .run_mobile_plugin_async("stopUpdateDownloadService", serde_json::json!({}))
+    .await;
+}
